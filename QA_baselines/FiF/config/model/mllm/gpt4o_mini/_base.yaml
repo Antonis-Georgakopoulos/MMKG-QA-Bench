@@ -1,0 +1,23 @@
+
+name: GPT-4o-mini
+
+model_variant: gpt-4o-mini
+
+load_mode: remote
+
+remote_port: ""
+remote_host: ""
+
+local_dirname: ""
+
+timeout: 120
+
+pricing_usd_per_mtok:
+  gpt-4o-mini:
+    input: 0.15
+    cached_input: 0.075
+    output: 0.60
+  gpt-4o-mini-2024-07-18:
+    input: 0.15
+    cached_input: 0.075
+    output: 0.60

@@ -1,0 +1,27 @@
+name: Qwen3.5 (UvA proxy)
+
+# Self-hosted by UvA (Sehyo/Qwen3.5-122B-A10B-NVFP4, vLLM) behind the LiteLLM proxy: Chat Completions only (no Responses API).
+# Free: the proxy reports no cost for it.
+model_variant: Qwen3.5
+
+load_mode: remote
+base_url: https://llmproxy.uva.nl
+api_key_env: UvA_API_KEY        # read from the environment or the repo's .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 600
+max_retries: 6       # the Qwen servers return short bursts of 502 Bad Gateway
+
+# Default reasoning effort, sent as reasoning_effort (Qwen thinking); FiF passes its own ("low")
+reasoning_effort: low
+
+max_key_spend_usd: null
+
+pricing_usd_per_mtok:
+  Qwen3.5:
+    input: 0.0
+    cached_input: 0.0
+    output: 0.0

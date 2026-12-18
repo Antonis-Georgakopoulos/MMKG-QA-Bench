@@ -1,0 +1,29 @@
+name: mistral-large-4-latest (UvA proxy)
+
+# Mistral Large 4 on Azure behind the UvA LiteLLM proxy. No price set on the proxy (free for the key so far).
+# Not a thinking model: no reasoning_effort (the proxy rejects it for Azure Mistral), and plain
+# (non-streamed) requests (streaming through the proxy loses Mistral's text; answers come back fast).
+model_variant: mistral-large-4-latest
+stream: false
+send_reasoning_effort: false
+
+load_mode: remote
+base_url: https://llmproxy.uva.nl
+api_key_env: UvA_API_KEY        # read from the environment or the repo's .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 300
+max_retries: 6
+
+reasoning_effort: low           # FiF passes it, but it is not sent (send_reasoning_effort: false)
+
+max_key_spend_usd: null
+
+pricing_usd_per_mtok:
+  mistral-large-4-latest:
+    input: 0.0
+    cached_input: 0.0
+    output: 0.0

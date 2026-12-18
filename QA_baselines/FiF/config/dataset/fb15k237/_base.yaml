@@ -1,0 +1,13 @@
+# FB15K-237 knowledge graph (no documents: the graph is built by KGGraph.from_source with the kg_source below)
+dataset_name: fb15k237
+print_name: FB15K-237
+
+dataset_type: multimodalqa
+kg_source: fb15k237                  # src/algorithm/fif/data_structure/kg_graph/sources/fb15k237.py
+
+# Relative paths are resolved against QA_baselines/FiF (the FiF code root). Nothing here is shared with another graph.
+data_dir: ../../source_knowledge_graphs/FB15K-237 # FB15K triples, entity names, image index and images
+fif_dir: data/FB15K-237_fif          # LILaC-style artifacts: detections, summaries, crops, serializations, embeddings
+questions_dir: ../../qa_generation_outputs/FB15K-237/generated_questions/gpt-6.1-sol   # benchmark questions (repository root)
+questions_file: point_questions.jsonl   # default set (a file in questions_dir)
+indexer_port: 9011                   # must match indexer_ports in config/algorithm/fif/retriever_agentic_naive.yaml

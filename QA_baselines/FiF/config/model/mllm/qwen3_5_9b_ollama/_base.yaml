@@ -1,0 +1,28 @@
+name: Qwen3.5 9B (local, Ollama)
+
+# Local qwen3.5:9b (Q4_K_M) through Ollama's OpenAI-compatible endpoint, with the same Qwen client
+# as the UvA models (Chat Completions, streamed). "qwen3.5-9b-fif" is qwen3.5:9b with a 32k context
+# window (Ollama loads it with 16k by default, too small for FiF's calls), made with:
+#   printf 'FROM qwen3.5:9b\nPARAMETER num_ctx 32768\n' > Modelfile && ollama create qwen3.5-9b-fif -f Modelfile
+model_variant: qwen3.5-9b-fif
+
+load_mode: remote
+base_url: http://localhost:11434/v1
+api_key: ollama                 # Ollama ignores the key
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 600
+max_retries: 2
+
+reasoning_effort: low
+
+max_key_spend_usd: null
+
+pricing_usd_per_mtok:
+  qwen3.5-9b-fif:
+    input: 0.0
+    cached_input: 0.0
+    output: 0.0

@@ -1,0 +1,32 @@
+name: jina-clip-v2
+
+# Huggingface model name (text + image in one 1024-d space; ~0.9B params, runs on Apple MPS / CUDA / CPU)
+huggingface_name: jinaai/jina-clip-v2
+
+# Pinned revisions: the model repo, and the separate repo its remote code is loaded from.
+# (The text tower pulls one more remote-code repo, jinaai/xlm-roberta-flash-implementation,
+#  which transformers cannot pin from here; it was bd55a5ec8e6c0fb1d6c26efb4b6a4a74ce8a88d3 when this was set up.)
+revision: e10d47f5691d0454a0fb5d13f46f2199b74cb436
+code_revision: 39e6a55ae971b59bea6e44675d237c99762e7ee2
+
+vector_dim: 1024
+
+load_mode: local
+
+# Local downloaded directory under ${OMDR_MODELS}; if it does not exist, the model is loaded
+# from the Hugging Face cache / hub by huggingface_name at the pinned revision.
+local_dirname: jina-clip-v2
+
+# Device: auto = cuda if available, else mps, else cpu
+device: auto
+
+# Server configuration (no server implementation yet; kept for config parity)
+remote_host: "0.0.0.0"
+remote_port: 13460
+
+client_host: "localhost"
+timeout: 300
+
+# Image items (documents): "mean" = normalize(text_vec + image_vec), the closest jina-clip-v2 equivalent
+# of FiF/MM-Embed embedding an image's text (title, caption, summary) and pixels in one vector. "none" = pixels only.
+image_text_fusion: mean

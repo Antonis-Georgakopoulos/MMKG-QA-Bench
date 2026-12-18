@@ -1,0 +1,54 @@
+
+from __future__ import annotations
+
+from typing import Type, Dict
+from src.model.mllm.base_mllm import BaseMLLM
+from src.model.mllm.utils.constants import LoadMode
+
+
+class Gemini31Pro(BaseMLLM):
+    """
+    Base class for Google Gemini 3.1 Pro model implementations.
+    Concrete implementations should be created via the factory.
+    """
+
+    def __init__(self, **kwargs):
+
+        super().__init__(**kwargs)
+        self._model_name = "gemini_31_pro"
+        self._load_cfgs()
+
+        return
+
+
+class Gemini31Pro_Factory:
+    """
+    Factory class for creating Gemini 3.1 Pro model instances based on load mode.
+
+    Usage:
+        factory = Gemini31Pro_Factory()
+        model = factory.create(mode=LoadMode.REMOTE, **kwargs)
+    """
+
+    # Class-level registry shared across factory instances
+    _registry: Dict[LoadMode, Type[Gemini31Pro]] = {}
+
+    def __init__(self) -> None:
+        self._instance_name: str = "Gemini31Pro_Factory"
+
+    @classmethod
+    def register(cls, mode: LoadMode, implementation: Type[Gemini31Pro]) -> None:
+        """Register a concrete implementation for a specific load mode."""
+        cls._registry[mode] = implementation
+
+    def create(self, mode: LoadMode, **kwargs) -> Gemini31Pro:
+        """Create a Gemini 3.1 Pro instance based on the specified load mode."""
+        if mode not in self._registry:
+            raise ValueError(
+                f"Unknown load mode: {mode}. "
+                f"Available modes: {list(self._registry.keys())}"
+            )
+
+        implementation_class = self._registry[mode]
+        print(f"Creating {implementation_class.__name__} for mode: {mode.value}")
+        return implementation_class(**kwargs)

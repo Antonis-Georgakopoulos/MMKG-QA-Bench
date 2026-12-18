@@ -356,6 +356,109 @@ Each run writes `<questions name>_answers.jsonl` (one line per question) and `<q
 Re-running a command skips questions that are already answered. For a quick test, add `--limit 2`.
 
 
+#### FiF RAG
+
+FiF ("Failure is Feedback") is an LLM-driven retriever. It decomposes a question into subtasks, then searches step by step,
+escalating from cheap vector search to LLM reasoning when a step fails. On a knowledge graph:
+
+- an entity plays the role of a document;
+- its profile, relation tables and images are components;
+- its literal facts, triples and object crops are sub-components.
+
+The code is in [`QA_baselines/FiF`](QA_baselines/FiF), and all commands below are run from that folder.
+
+##### Data
+
+Download the files from Zenodo (<LINK>) and place them like this:
+
+```
+QA_baselines/FiF/data
+├── DB15K_fif
+├── FB15K-237_fif
+└── fif_mount
+```
+
+The graphs and images are read from `source_knowledge_graphs/` (Step 1).
+
+##### 0. Setup
+
+```bash
+pip install -r requirements.txt
+export PYTHONPATH=. OMDR_MOUNT=$PWD/data/fif_mount OMP_NUM_THREADS=1 KMP_DUPLICATE_LIB_OK=TRUE
+# optional: LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL in .env for tracing
+```
+
+FiF writes its derived files to `data/<GRAPH>_fif/` (set by `fif_dir` in `config/dataset/<DS>/_base.yaml`).
+The graph cache and run outputs go to `data/fif_mount/`.
+
+##### 1. Offline: build the artifacts (once per graph, `DS=db15k` or `fb15k237`)
+
+These files are included in the Zenodo download, so this step can be skipped.
+
+| # | Command | What it does / output |
+|---|---|---|
+| 1 | `python scripts/kg/inspect_kg.py --dataset $DS` | Builds the graph from the triples, prints stats, checks invariants |
+| 2 | `python scripts/kg/embed_kg.py --dataset $DS --stage serialize` | Writes the embedder inputs to `serializations/*.json`, including `image.json`, the image list used by steps 3–5 |
+| 3 | `python scripts/kg/detect_objects.py --dataset $DS --workers 16 --max-cost 15` | Object detection with gpt-6-luna, using the LILaC step-5 prompt → `detections/detections.jsonl` |
+| 4 | `python scripts/kg/make_crops.py --dataset $DS` | Crops each detected box → `crops/<folder>/<image>/<n>_<class>.png` |
+| 5 | `python scripts/kg/summarize_images.py --dataset $DS --target images --max-cost 5` | One summary per whole image → `summaries/images.jsonl` |
+| 6 | `python scripts/kg/summarize_images.py --dataset $DS --target crops --max-cost 35` | One summary per crop → `summaries/crops.jsonl`. Re-run with `--workers 8 --max-cost 2` to retry failures |
+| 7 | `python scripts/kg/embed_kg.py --dataset $DS --stage serialize --shards image subimage --overwrite` | Re-serialises the image shards now that summaries and crops exist |
+| 8 | `python scripts/kg/embed_kg.py --dataset $DS --stage embed` | jina-clip-v2 embeddings (1024-d) for 7 shards: `document_title`, `text`, `table`, `image`, `sentence`, `table_segment`, `subimage` |
+| 9 | `python scripts/kg/embed_kg.py --dataset $DS --stage verify` | Checks row counts, ids, dimensions and coverage |
+| 10 | `mkdir -p $OMDR_MOUNT/algorithm_artifacts/fif/$DS/embeddings && ln -s $PWD/data/<GRAPH>_fif/embeddings/jinaclipv2 $_/jinaclipv2` | Puts the embeddings where the indexer server looks for them |
+
+All these scripts can be resumed: they append to their outputs and skip what is done. `--max-cost` caps spending in USD.
+
+For FB15K-237, the crop summaries covered 301,464 crops and cost $47.22 (about 8.5 h). Verified shard sizes:
+
+| Shard | Rows |
+|---|---|
+| document_title | 14,505 |
+| text | 14,505 |
+| table | 102,156 |
+| image | 41,048 |
+| sentence | 29,229 |
+| table_segment | 310,079 |
+| subimage | 309,223 |
+
+##### 2. Start the indexer server (one per graph; CPU works)
+
+```bash
+python src/algorithm/fif/data_structure/indexer/server.py \
+    --target_dataset $DS --embedding_model jinaclipv2 --index_gpu_num -1
+curl -sf http://127.0.0.1:9010/health    # 9010 = db15k, 9011 = fb15k237
+```
+
+- First start: the server builds the graph from the source triples plus `fif_dir`, and caches it as `$OMDR_MOUNT/algorithm_artifacts/fif/$DS/cache/kg_graph.pickle`.
+- Later starts: it loads that cache. Delete the pickle if you change any artifacts.
+- It then loads the 7 shards into FAISS indexes.
+
+##### 3. Inference: retrieval, answer and scoring for each question
+
+```bash
+python -u scripts/kg/run_fif_kg.py --dataset $DS --questions-file point_questions.jsonl     --run-name ${DS}_fif_v1 --max-cost 10
+python -u scripts/kg/run_fif_kg.py --dataset $DS --questions-file filtering_questions.jsonl --run-name ${DS}_fif_v1 --max-cost 10
+# Mistral Small 3.2: add --llm mistral_small_3_2_uva and use run name ${DS}_fif_mistral_small_3_2
+```
+
+For each question, the script runs these steps:
+
+- **FiF retriever:** at most 8 iterations, `reasoning_effort=low`, 2048-character limit per component.
+- **Answer generator:** takes the top 10 components and must answer with `f_answers([...])`.
+- **Scoring:** strict/lenient accuracy, whether the gold image was retrieved, and cost.
+
+Other options: `--workers` defaults to 3; re-running continues where it stopped; `--limit N` or `--qids` runs a quick test.
+
+Outputs under `$OMDR_MOUNT/algorithm_results/fif/$DS/`:
+
+- `eval/<set>/<run>/{results.jsonl, summary.json, config.json}`
+- `retrieval/<set>_<run>_retrieval/{config.yaml, <run>.jsonl, details/<n>.json}`, a full trace for each question
+
+##### 4. Into the benchmark
+
+Copy each run's `results.jsonl` to `results/<DB15K|FB15K_237>/<set>/fif_rag/results_{gpt_6|mistral}.jsonl`.
+
 ### Step 5: Evaluation scores
 
 To get the main results, run these scripts from the repository root, in this order:

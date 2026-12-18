@@ -1,0 +1,26 @@
+
+
+
+
+logs_dir:                           logs/
+
+
+
+# dataset
+image_components:                   image_components/dev
+
+# artifacts
+multimodal_documents:               multimodal_documents/dev
+cache:                              cache
+subimage_components:                image_components_sub/dev
+image_summaries:                    summaries_image/dev
+serializations:                     serializations
+
+query_decomposition:                query_decomposition/dev
+subqueries:                         subqueries_with_modality.json
+
+embeddings:                         embeddings
+subqueries_modality_aware:          subqueries.pt 
+subqueries_modality_aware_index:    subqueries.json
+query_embeddings:                   query.pt
+query_embeddings_index:             query.json

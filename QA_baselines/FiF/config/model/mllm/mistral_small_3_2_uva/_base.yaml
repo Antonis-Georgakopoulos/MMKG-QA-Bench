@@ -1,0 +1,29 @@
+name: mistral-small-3.2 (UvA proxy)
+
+# Mistral-Small-3.2-24B-Instruct-2506, self-hosted by UvA (vLLM) behind the LiteLLM proxy. Free.
+# Not a thinking model: no reasoning_effort (the proxy rejects it for Azure Mistral), and plain
+# (non-streamed) requests (streaming through the proxy loses Mistral's text; answers come back fast).
+model_variant: mistral-small-3.2
+stream: false
+send_reasoning_effort: false
+
+load_mode: remote
+base_url: https://llmproxy.uva.nl
+api_key_env: UvA_API_KEY        # read from the environment or the repo's .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 300
+max_retries: 6
+
+reasoning_effort: low           # FiF passes it, but it is not sent (send_reasoning_effort: false)
+
+max_key_spend_usd: null
+
+pricing_usd_per_mtok:
+  mistral-small-3.2:
+    input: 0.0
+    cached_input: 0.0
+    output: 0.0

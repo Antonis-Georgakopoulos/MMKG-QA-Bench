@@ -1,0 +1,27 @@
+
+
+name: ChatGPT-5-nano
+
+# Model variant (gpt-5-nano)
+model_variant: gpt-5-nano
+
+# Load mode (remote only - no local support for ChatGPT)
+load_mode: remote
+
+remote_port: ""
+remote_host: ""
+
+local_dirname: ""
+
+# Timeout for API calls (seconds)
+timeout: 120
+
+# Reasoning effort for responses API
+reasoning_effort: medium
+
+# Pricing table (USD per 1M tokens)
+pricing_usd_per_mtok:
+  gpt-5-nano:
+    input: 0.05
+    cached_input: 0.005
+    output: 0.40

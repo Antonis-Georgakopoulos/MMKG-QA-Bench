@@ -1,0 +1,5 @@
+
+
+models_path: ${OMDR_MODELS}
+
+timeout: 300

@@ -1,0 +1,21 @@
+
+name: Claude-Sonnet-4.6
+
+model_variant: claude-sonnet-4-6
+
+load_mode: remote
+
+remote_port: ""
+remote_host: ""
+
+local_dirname: ""
+
+timeout: 120
+
+thinking_budget: 0
+
+pricing_usd_per_mtok:
+  claude-sonnet-4-6:
+    input: 3.00
+    cached_input: 0.30
+    output: 15.00

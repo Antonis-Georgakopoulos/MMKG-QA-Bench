@@ -1,0 +1,23 @@
+
+
+# Work directory
+logs_dir: logs
+
+
+# Config
+dataset_config_subdir: dataset
+algorithm_config_subdir: algorithm
+experiment_config_subdir: experiment
+model_config_subdir: model
+mllm_config_subdir: mllm
+embedder_config_subdir: embedder
+
+
+
+
+
+# Mount directory
+dataset_subdir: datasets
+artifacts_subdir: algorithm_artifacts
+algorithm_results_subdir: algorithm_results
+

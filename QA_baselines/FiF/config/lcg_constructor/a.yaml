@@ -1,0 +1,54 @@
+# LCG construction config (FiF).
+#
+# Path roots come from DirUtils and the alias->dirname map lives in
+# src/algorithm/fif/lcg_constructor/_construction_utils.py — NOT here. This file
+# only carries dataset metadata consumed by the construction steps:
+#   config["dataset_metadata"], config["type_to_dataset"], config["metadata_files"].
+#
+# Dataset keys use FiF's dataset names (see config/dataset/benchmark_config.yaml):
+#   _01_multimodalqa, _02_mmcoqa, _03_webqa, _11_mpdocvqa, _12_slidevqa, _13_infovqa.
+#
+# ⚠️ _03_webqa is not present in lilac; its `type` below is a best-effort guess
+#    (HTML/image multimodal, closest to the multimodalqa branch) — VERIFY at runtime.
+
+dataset_metadata:
+  _01_multimodalqa:
+    name: _01_multimodalqa
+    type: multimodalqa
+    needs_dereference: true
+  _02_mmcoqa:
+    name: _02_mmcoqa
+    type: multimodalqa
+    needs_dereference: true
+  _03_webqa:
+    name: _03_webqa
+    type: multimodalqa      # best-effort (not in lilac) — VERIFY
+    needs_dereference: false
+  _11_mpdocvqa:
+    name: _11_mpdocvqa
+    type: vqa
+    needs_dereference: false
+  _12_slidevqa:
+    name: _12_slidevqa
+    type: vqa
+    needs_dereference: false
+  _13_infovqa:
+    name: _13_infovqa
+    type: vqa
+    needs_dereference: false
+
+type_to_dataset:
+  multimodalqa:
+    - _01_multimodalqa
+    - _02_mmcoqa
+    - _03_webqa
+  vqa:
+    - _11_mpdocvqa
+    - _12_slidevqa
+    - _13_infovqa
+
+metadata_files:
+  url_title_map:         url_title_map_dev.json
+  thumturl_summary_map:  thumburl_summary_map_dev.json
+  thumburl_filename_map: thumburl_procfilename_map_dev.json
+  thumburl_url_map:      thumburl_url_map_dev.json

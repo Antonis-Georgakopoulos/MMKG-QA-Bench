@@ -1,0 +1,5 @@
+# FiF local data: KG artifacts (detections, summaries, crops, serializations, embeddings),
+# the OMDR mount (graph cache + run outputs) and logs. Shared on Zenodo, not in git.
+data/
+logs/
+.env

@@ -1,0 +1,47 @@
+
+
+
+run_name: retriever_agentic_naive
+
+target_dataset: _01_multimodalqa
+# target_dataset: _02_mmcoqa
+# target_dataset: _03_webqa
+
+indexer_ports:
+  _01_multimodalqa: 9000
+  _02_mmcoqa: 9001
+  _03_webqa: 9002
+  db15k: 9010
+  fb15k237: 9011
+
+
+sample:
+  seed: 1
+  num: 10p
+
+force_overwrite: false
+
+
+parameters:
+
+  top_k_edges: 200
+  beam_width: 30
+  num_iterations: 8
+  k_iter: 30
+  hop_mode: 1_hop
+
+  reasoning_model: chatgpt5
+  reasoning_effort: low
+  component_char_limit: 2000
+
+  embedding_model: mmembed
+
+
+
+  # Deprecated features
+  verifier_candidates_k: 1000
+  verifier_top_k: 1000
+  reasoning_gpu_num: 0
+  embedding_gpu_num: 0
+  index_gpu_num: 0
+  budget_limit: .inf

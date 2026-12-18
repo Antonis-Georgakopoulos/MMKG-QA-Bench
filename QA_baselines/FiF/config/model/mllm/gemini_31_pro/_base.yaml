@@ -1,0 +1,21 @@
+
+name: Gemini-3.1-Pro
+
+model_variant: gemini-3.1-pro-preview
+
+load_mode: remote
+
+remote_port: ""
+remote_host: ""
+
+local_dirname: ""
+
+timeout: 120
+
+thinking_budget: 0
+
+pricing_usd_per_mtok:
+  gemini-3.1-pro-preview:
+    input: 1.25
+    cached_input: 0.3125
+    output: 10.00

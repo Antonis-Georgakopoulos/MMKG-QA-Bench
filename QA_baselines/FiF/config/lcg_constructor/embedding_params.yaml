@@ -1,0 +1,58 @@
+# Embedding-step parameters per (embedder × dataset type × component).
+#
+# src/algorithm/fif/lcg_constructor/embed_runner.py iterates over every
+# (dataset, component) combo for the chosen embedder and looks up parameters:
+#   1. embedders.<EMB>.per_dataset.<DS>.<input_component>          (override)
+#   2. embedders.<EMB>.params_by_type.<dataset_type>.<input_component>  (default)
+#
+# Component names use {in: <serialization_basename>, out: <pt_basename>} so the
+# step-7 corpus (e.g. ``table+image+summary.json``) maps to a clean tensor name
+# (``table.pt``). A plain string means in == out.
+#
+# <EMB> must be a key in FiF's EMBEDDER_REGISTRY (src/model/embedder/registry.py).
+# Currently registered: mmembed, nvembed_v2. To embed with mmE5 / UniME (present
+# in lilac), first register them in EMBEDDER_REGISTRY + embed_runner._register_embedder,
+# then add an `embedders.<name>:` block here.
+#
+# NOTE: batch_size is retained for documentation/parity with lilac but is NOT
+# forwarded — FiF's encode_file_offline batches internally; only max_length is used.
+
+embedders:
+
+  # ── MM-Embed (FiF registry key: "mmembed") ─────────────────────────────────
+  mmembed:
+    components_by_type:
+      vqa:
+        - text
+        - sentence
+        - {in: table+image+summary,         out: table}
+        - {in: table_segment+image+summary, out: table_segment}
+        - {in: image+image+summary,         out: image}
+        - {in: subimage+image+summary,      out: subimage}
+        - page
+      multimodalqa:
+        - text
+        - sentence
+        - {in: table+image+summary,         out: table}
+        - {in: table_segment+image+summary, out: table_segment}
+        - {in: image+image+summary,         out: image}
+        - {in: subimage+image+summary,      out: subimage}
+
+    params_by_type:
+      vqa:
+        text:                          {max_length: 256,  batch_size: 32}
+        sentence:                      {max_length: 128,  batch_size: 32}
+        table+image+summary:           {max_length: 256,  batch_size: 32}
+        table_segment+image+summary:   {max_length: 128,  batch_size: 32}
+        image+image+summary:           {max_length: 4096, batch_size: 1}
+        subimage+image+summary:        {max_length: 256,  batch_size: 8}
+        page:                          {max_length: 4096, batch_size: 1}
+      multimodalqa:
+        text:                          {max_length: 1024, batch_size: 16}
+        sentence:                      {max_length: 128,  batch_size: 64}
+        table+image+summary:           {max_length: 512,  batch_size: 10}
+        table_segment+image+summary:   {max_length: 256,  batch_size: 16}
+        image+image+summary:           {max_length: 256,  batch_size: 8}
+        subimage+image+summary:        {max_length: 256,  batch_size: 8}
+
+    per_dataset: {}

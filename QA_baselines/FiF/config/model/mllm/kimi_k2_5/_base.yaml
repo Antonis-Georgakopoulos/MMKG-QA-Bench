@@ -1,0 +1,21 @@
+
+name: Kimi-K2.5
+
+model_variant: moonshotai/kimi-k2.5
+
+load_mode: remote
+
+remote_port: ""
+remote_host: ""
+
+local_dirname: ""
+
+timeout: 120
+
+thinking_budget: 0
+
+pricing_usd_per_mtok:
+  moonshotai/kimi-k2.5:
+    input: 0.45
+    cached_input: 0.225
+    output: 2.20

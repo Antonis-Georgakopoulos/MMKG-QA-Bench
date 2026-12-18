@@ -1,0 +1,21 @@
+
+
+name: MM-Embed
+
+# Huggingface model name
+huggingface_name: nvidia/MM-Embed
+
+vector_dim: 4096
+
+load_mode: local
+
+# Local downloaded directory
+local_dirname: MM-Embed
+
+# Server configuration
+remote_host: "0.0.0.0"  # Server listens on all interfaces
+remote_port: 13456
+
+# Client configuration
+client_host: "localhost"  # Client connects to localhost
+timeout: 300

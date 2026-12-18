@@ -1,0 +1,29 @@
+name: gpt-6-luna (UvA proxy)
+
+# Model served by the UvA LiteLLM proxy (OpenAI-compatible, Responses API supported)
+model_variant: gpt-6-luna
+
+load_mode: remote
+base_url: https://llmproxy.uva.nl
+api_key_env: UvA_API_KEY        # read from the environment or the repo's .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 300
+max_retries: 4
+
+# Default reasoning effort (FiF passes its own, "low" in the paper's scripts)
+reasoning_effort: low
+
+# Hard stop once the proxy-reported spend of the key passes this (USD). Override per run with
+# FIF_MAX_KEY_SPEND. null = no cap.
+max_key_spend_usd: null
+
+# Pricing table (USD per 1M tokens), as reported by the UvA proxy for gpt-6-luna
+pricing_usd_per_mtok:
+  gpt-6-luna:
+    input: 0.10
+    cached_input: 0.10
+    output: 0.50
