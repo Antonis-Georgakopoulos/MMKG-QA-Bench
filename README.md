@@ -290,6 +290,72 @@ at the repository root (graph folder `DB15K` or `FB15K_237`), where the evaluati
 question, with the SQL, the answer and any error. Per-question logs are in `preprocessing/output/<ds>/run_logs/`.
 SQL time limits are 900 s for DB15K and 3600 s for FB15K, set in `preprocessing/dataset_paths.py`.
 
+#### Query-Driven RAG (QDR)
+
+The code is in [`QA_baselines/QDR`](QA_baselines/QDR).
+
+##### Data
+
+Download the files from Zenodo (<LINK>) and place them like this:
+
+```
+QA_baselines/QDR
+├── images_db15k.jsonl
+├── images_fb15k.jsonl
+├── db15k_inference
+│   ├── db15k_graph.graphml
+│   └── chroma_db
+│       ├── chroma.sqlite3
+│       └── ...
+└── fb15k_inference
+    ├── fb15k_graph.graphml
+    └── chroma_db
+        ├── chroma.sqlite3
+        └── ...
+```
+
+The `images_db15k.jsonl` and `images_fb15k.jsonl` files go directly inside the `QA_baselines/QDR` folder.
+The vision model also opens the image files, so copy the image folders from Step 1 to `QA_baselines/QDR/DB15K/images/` and `QA_baselines/QDR/FB15K-237/images/`.
+
+##### Setup
+
+```bash
+pip install networkx chromadb==1.5.9 openai requests torch transformers pillow tqdm python-dotenv langfuse
+ollama pull bge-m3   # Ollama must be running on localhost:11434
+```
+
+Create `QA_baselines/QDR/.env`:
+
+```
+OPENAI_API_KEY=...    # for gpt-6-luna
+MISTRAL_API_KEY=...   # for mistral-small-3.2
+LANGFUSE_SECRET_KEY=...
+LANGFUSE_PUBLIC_KEY=...
+LANGFUSE_BASE_URL=...
+```
+
+##### Inference
+
+Use `db15k_inference/` for DB15K and `fb15k_inference/` for FB15K-237. For example, for FB15K-237:
+
+```bash
+cd QA_baselines/QDR
+Q=../../qa_generation_outputs/FB15K-237/generated_questions/gpt-6.1-sol
+
+# gpt-6-luna (default model)
+python fb15k_inference/run_eval.py --questions $Q/point_questions.jsonl     --out-dir fb15k_inference/outputs_captions
+python fb15k_inference/run_eval.py --questions $Q/filtering_questions.jsonl --out-dir fb15k_inference/outputs_captions
+
+# mistral-small-3.2
+python fb15k_inference/run_eval.py --questions $Q/point_questions.jsonl     --out-dir fb15k_inference/outputs_captions_mistral --model mistral-small-3.2
+python fb15k_inference/run_eval.py --questions $Q/filtering_questions.jsonl --out-dir fb15k_inference/outputs_captions_mistral --model mistral-small-3.2
+```
+
+Without `--questions`, the scripts use the point questions of their graph.
+Each run writes `<questions name>_answers.jsonl` (one line per question) and `<questions name>_logs/` to `--out-dir`.
+Re-running a command skips questions that are already answered. For a quick test, add `--limit 2`.
+
+
 ### Step 5: Evaluation scores
 
 To get the main results, run these scripts from the repository root, in this order:
