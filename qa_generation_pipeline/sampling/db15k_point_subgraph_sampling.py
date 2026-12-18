@@ -53,8 +53,8 @@ class PointQueryConfig:
     min_diameter: Optional[int]  # lower bound on subgraph hop count; None disables the check
 
 
-# Placeholders to tune. With only the seed illustrated, the BFS usually fills the budget near
-# the seed, so diameters are mostly 2-4 (5 or more is rare).
+# Parameters used for the benchmark's point questions. With only the seed illustrated, the BFS
+# usually fills the budget near the seed, so diameters are mostly 2-4 (5 or more is rare).
 POINT_QUERY_CONFIG = PointQueryConfig(
     min_total_edges=10, max_total_edges=25, min_factual_edges=6,
     max_fact_depth=7, min_diameter=3,

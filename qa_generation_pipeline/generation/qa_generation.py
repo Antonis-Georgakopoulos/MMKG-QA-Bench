@@ -343,7 +343,7 @@ def add_llm_arguments(parser: argparse.ArgumentParser) -> None:
         help="omitted from the request if unset; not supported for Claude models",
     )
     parser.add_argument("--ollama-host", default=os.environ.get("OLLAMA_HOST", DEFAULT_OLLAMA_HOST))
-    parser.add_argument("--num-ctx", type=int, default=70000, help="Ollama context window") # default=16384
+    parser.add_argument("--num-ctx", type=int, default=70000, help="Ollama context window")
     parser.add_argument(
         "--think", action=argparse.BooleanOptionalAction, default=True,
         help="Ollama thinking; turning it off avoids gemma4 thinking until the context is full",

@@ -9,7 +9,7 @@ the knowledge graph's own entity dictionary:
   - DB15K: every dbpedia.org/resource name in DB15K_EntityTriples.txt (e.g. Santa_Monica,_California)
   - FB15K-237: every name in FB15K_EntityNames.txt
 
-The dictionary holds exactly these KG entity names, each passed through the agreed text
+The dictionary holds exactly these KG entity names, each passed through the shared text
 normalisation (normalization.normalize_text); nothing else is added. A string is "recognised" when
 its normalised text is in the dictionary. The dictionary only decides where to cut: the elements
 are kept exactly as predicted (no alias replacement, no renaming), and the gold answers are never

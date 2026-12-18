@@ -84,7 +84,8 @@ class ModeConfig:
 
 # Configuration of this file's modes; point_questions is sampled (and configured) in
 # db15k_point_subgraph_sampling.py.
-# The paper does not report its per-mode values; these are placeholders to tune.
+# These modes come from the paper and are not used in this benchmark. The paper does not report
+# their parameter values, so the values below are illustrative.
 MODE_CONFIGS: Dict[str, ModeConfig] = {
     "text_to_vision": ModeConfig(
         min_total_edges=3, max_total_edges=6, min_factual_edges=2,

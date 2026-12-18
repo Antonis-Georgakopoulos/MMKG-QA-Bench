@@ -10,7 +10,7 @@ extra answer scores 0, as does no prediction at all.
 Answers that hold several entities in one string are split into elements with the KG entity
 dictionary (answer_splitting.py): Query-Driven RAG free text always, and a list element of any
 other system only if it is not itself an entity name and all its parts are. `--split plain|none`
-reproduce the earlier dictionary-free parsing for comparison.
+use simpler splitting without the dictionary, for comparison only.
 
 Writes evaluation/output/filtering_questions/scores.csv and one per-question .jsonl per run.
 

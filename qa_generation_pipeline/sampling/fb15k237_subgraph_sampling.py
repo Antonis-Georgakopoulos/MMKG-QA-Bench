@@ -77,7 +77,7 @@ POINT_MODE = "point_questions"
 FILTERING_MODE = "filtering_questions"
 MODES = (POINT_MODE, FILTERING_MODE)
 
-# Placeholders to tune, as for DB15K.
+# Same parameters as for DB15K.
 POINT_QUERY_CONFIG = PointQueryConfig(
     min_total_edges=10, max_total_edges=25, min_factual_edges=6,
     max_fact_depth=7, min_diameter=3,

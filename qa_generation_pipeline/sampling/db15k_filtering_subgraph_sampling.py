@@ -82,9 +82,8 @@ MIN_CANDIDATES = 2
 # the few BC dates stored without a datatype are still parsed as dates):
 #   "date": xsd:date, compared by year or exact day;  "year": xsd:gYear;
 #   "number": xsd:integer, xsd:double, xsd:float, compared numerically.
-# DB15K stores identifiers (imdbId, areaCode, ...) as integers, so they are numbers here. The
-# DBpedia ontology types some of these as strings; source_knowledge_graphs/dbpedia_ontology/ holds those ranges
-# for reference only, they are not used. The "code" kind (equality only, compared as text) is
+# DB15K stores identifiers (imdbId, areaCode, ...) as integers, so they are numbers here, even
+# where the DBpedia ontology types them as strings. The "code" kind (equality only, compared as text) is
 # kept for any string-typed attribute, but DB15K currently has none.
 XSD = "http://www.w3.org/2001/XMLSchema#"
 TYPE_KINDS: Dict[str, str] = {
