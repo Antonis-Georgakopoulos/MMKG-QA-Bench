@@ -3,6 +3,9 @@ Write LILaC step-5 crops to disk from the saved detections (no model calls; reru
 
     <fif_dir>/crops/<image folder>/<image stem>/<n>_<class>.png      (fif_dir of config/dataset/<dataset>/_base.yaml)
 
+Source images are read from <data_dir>/images/<image folder>/<file> (data_dir of the dataset config), so the
+absolute paths stored in detections.jsonl on the machine that ran the detection are not needed.
+
 Example:
     python scripts/kg/make_crops.py --dataset fb15k237
 """
@@ -20,11 +23,21 @@ from src.algorithm.fif.data_structure.kg_graph.crops import iter_detections, lil
 from src.algorithm.fif.data_structure.kg_graph.config import kg_config, kg_datasets  # noqa: E402
 
 
+def source_image(data_dir: str, stored_path: str) -> str:
+    """The detected image inside this machine's <data_dir>/images/<image folder>/<file>.
+    Falls back to the path stored in detections.jsonl when it is not there."""
+    folder = os.path.basename(os.path.dirname(stored_path))            # DBIMG07589 / FBIMG00765
+    local = os.path.join(data_dir, "images", folder, os.path.basename(stored_path))
+    return local if os.path.exists(local) else stored_path
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", required=True, choices=kg_datasets())
+    ap.add_argument("--data-dir", default=None, help="default: data_dir of the dataset config (holds images/)")
     ap.add_argument("--fif-dir", default=None, help="default: fif_dir of the dataset config")
     args = ap.parse_args()
+    args.data_dir = args.data_dir or kg_config(args.dataset)["data_dir"]
     args.fif_dir = args.fif_dir or kg_config(args.dataset)["fif_dir"]
 
     from PIL import Image
@@ -38,10 +51,11 @@ def main() -> None:
         skipped += len(boxes) - len(todo)
         if not todo:
             continue
+        src = source_image(args.data_dir, rec["image_path"])
         try:
-            img = Image.open(rec["image_path"]).convert("RGB")
+            img = Image.open(src).convert("RGB")
         except Exception as exc:
-            print(f"[make_crops] cannot open {rec['image_path']}: {exc}")
+            print(f"[make_crops] cannot open {src}: {exc}")
             failed += len(todo)
             continue
         for n, cls, box in todo:

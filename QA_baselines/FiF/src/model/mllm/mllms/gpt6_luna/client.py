@@ -1,13 +1,15 @@
 """
-gpt-6-luna via the UvA LiteLLM proxy, reusing FiF's own ChatGPT5 client unchanged
+gpt-6-luna via the OpenAI API, reusing FiF's own ChatGPT5 client unchanged
 (same Responses API payload, system prompt, image handling, reasoning effort and text extraction).
 
 What differs from ChatGPT5_Client:
-    - endpoint, key and model name come from config/model/mllm/gpt6_luna_uva/_base.yaml and .env
+    - endpoint, key and model name come from config/model/mllm/gpt6_luna/_base.yaml and .env
+      (src/utils/llm_keys.py)
     - retries on transient errors (rate limit, connection, timeout, 5xx)
-    - a hard spending cap: every reply carries the proxy's running key spend (x-litellm-key-spend);
-      once it passes max_key_spend_usd (or $FIF_MAX_KEY_SPEND) no further calls are made
-    - every call is recorded (src/utils/llm_tracking.py: step, tokens, proxy cost, latency, error)
+    - a hard spending cap: the cost of each call is computed from its token usage and the config's
+      pricing table; once this process has spent more than max_cost_usd (or $FIF_MAX_COST) no
+      further calls are made
+    - every call is recorded (src/utils/llm_tracking.py: step, tokens, cost, latency, error)
       and traced to Langfuse when configured
     - infer_list uses threads (ChatGPT5_Client's process pool hard-codes its own class)
 """
@@ -24,30 +26,17 @@ from openai import OpenAI, APIError, APIConnectionError, RateLimitError, APITime
 
 from src.model.mllm.base_mllm import BaseMLLM
 from src.model.mllm.mllms.chatgpt5.client import ChatGPT5_Client
-from src.model.mllm.mllms.gpt6_luna_uva._base import GPT6LunaUvA
+from src.model.mllm.mllms.gpt6_luna._base import GPT6Luna
 from src.model.mllm.data_structure.input import GenerationInput, GenerationParameters
 from src.model.mllm.data_structure.output import GenerationOutput, GenMetadata
 from src.utils.llm_tracking import calling_step, record_call, observation
-from env import WORK_DIRECTORY
+from src.utils.llm_keys import read_key, cost_usd
 
 
 class BudgetExceeded(RuntimeError):
     # FiF's agents swallow LLM exceptions unless the message looks like a quota/rate error,
     # so the message says "quota" on purpose: the stop then reaches the evaluation runner.
     pass
-
-
-def _read_env_key(name: str) -> str:
-    if os.environ.get(name):
-        return os.environ[name]
-    env_path = os.path.join(WORK_DIRECTORY, ".env")
-    if os.path.exists(env_path):
-        with open(env_path) as fh:
-            for line in fh:
-                k, _, v = line.strip().partition("=")
-                if k == name:
-                    return v.strip().strip('"').strip("'")
-    raise RuntimeError(f"{name} not found in the environment or {env_path}")
 
 
 def _payload_for_trace(payload: List[Dict], image_paths: List[str]) -> List[Dict]:
@@ -64,11 +53,12 @@ def _payload_for_trace(payload: List[Dict], image_paths: List[str]) -> List[Dict
     return out
 
 
-class GPT6LunaUvA_Client(ChatGPT5_Client, GPT6LunaUvA):
+class GPT6Luna_Client(ChatGPT5_Client, GPT6Luna):
 
-    _CFG_NAME = "gpt6_luna_uva"     # config/model/mllm/<this>/_base.yaml (subclasses for other proxy models)
+    _CFG_NAME = "gpt6_luna"     # config/model/mllm/<this>/_base.yaml (subclasses for other models)
     _spend_lock = threading.Lock()
     _budget_hit = False
+    _spent = 0.0                # USD spent by this process (all clients)
 
     def __init__(self) -> None:
         BaseMLLM.__init__(self)
@@ -82,25 +72,24 @@ class GPT6LunaUvA_Client(ChatGPT5_Client, GPT6LunaUvA):
         self._pricing_table     = cfg.get("pricing_usd_per_mtok", {})
         self._max_retries       = int(cfg.get("max_retries", 4))
 
-        cap = os.environ.get("FIF_MAX_KEY_SPEND", cfg.get("max_key_spend_usd"))
-        self._max_key_spend     = float(cap) if cap not in (None, "") else None
-        self.last_key_spend: Optional[float] = None
+        cap = os.environ.get("FIF_MAX_COST", cfg.get("max_cost_usd"))
+        self._max_cost          = float(cap) if cap not in (None, "") else None
         self._tls = threading.local()
 
         self._client = OpenAI(
-            api_key     = cfg.get("api_key") or _read_env_key(cfg.get("api_key_env", "UvA_API_KEY")),
-            base_url    = cfg["base_url"],
+            api_key     = cfg.get("api_key") or read_key(cfg.get("api_key_env", "OPENAI_API_KEY")),
+            base_url    = cfg.get("base_url"),
             timeout     = self._timeout,
             max_retries = 0,
         )
         return
 
-    def set_max_key_spend(self, cap: Optional[float]) -> None:
-        self._max_key_spend = cap
+    def set_max_cost(self, cap: Optional[float]) -> None:
+        self._max_cost = cap
 
     def initiate(self) -> dict:
-        print(f"\n[GPT6LunaUvA_Client] Using model: {self._model_variant} via {self._client.base_url}"
-              f" (key spend cap: {self._max_key_spend})\n")
+        print(f"\n[GPT6Luna_Client] Using model: {self._model_variant} via {self._client.base_url}"
+              f" (spending cap: {self._max_cost})\n")
         return {"model_name": self._model_name, "model_variant": self._model_variant, "status": "initialized"}
 
     # Keep the original image paths of this call (the payload only has data URLs) for tracing.
@@ -122,10 +111,10 @@ class GPT6LunaUvA_Client(ChatGPT5_Client, GPT6LunaUvA):
             "n_images": len(image_paths), "input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0,
             "cost_usd": 0.0, "attempts": 0, "error": None, "time_s": 0.0,
         }
-        if GPT6LunaUvA_Client._budget_hit:
+        if GPT6Luna_Client._budget_hit:
             rec["error"] = "budget cap reached before the call"
             record_call(rec)
-            raise BudgetExceeded("UvA key spend quota cap already reached; no more calls are made.")
+            raise BudgetExceeded("spending quota cap already reached; no more calls are made.")
 
         t0 = time.time()
         print(f"[llm] start {self._model_variant} step={step} images={len(image_paths)} "
@@ -146,9 +135,8 @@ class GPT6LunaUvA_Client(ChatGPT5_Client, GPT6LunaUvA):
                         reasoning   = reasoning,
                     )
                     response = raw.parse()
-                    cost = raw.headers.get("x-litellm-response-cost")
-                    rec["cost_usd"] = float(cost) if cost else 0.0
-                    self._check_spend(raw.headers.get("x-litellm-key-spend"))
+                    rec["cost_usd"] = self._call_cost(response)
+                    self._check_spend(rec["cost_usd"])
                     break
                 except BudgetExceeded as exc:
                     last = exc
@@ -195,15 +183,22 @@ class GPT6LunaUvA_Client(ChatGPT5_Client, GPT6LunaUvA):
             print(f"[warn] {self._model_variant} call failed ({rec['error']}) → returning empty answer")
         return response
 
-    def _check_spend(self, spend_header: Optional[str]) -> None:
-        if not spend_header:
-            return
-        spend = float(spend_header)
+    def _call_cost(self, response) -> float:
+        """USD for one call, from its token usage and the config's pricing table."""
+        u = getattr(response, "usage", None)
+        if u is None:
+            return 0.0
+        cached = getattr(getattr(u, "input_tokens_details", None), "cached_tokens", 0) or 0
+        return cost_usd(self._pricing_table.get(self._model_variant),
+                        int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0), int(cached))
+
+    def _check_spend(self, cost: float) -> None:
         with self._spend_lock:
-            self.last_key_spend = spend
-        if self._max_key_spend is not None and spend > self._max_key_spend:
-            GPT6LunaUvA_Client._budget_hit = True   # sticky: later calls fail before reaching the API
-            raise BudgetExceeded(f"UvA key spend ${spend:.2f} passed the quota cap ${self._max_key_spend:.2f}; stopping.")
+            GPT6Luna_Client._spent += cost
+            spent = GPT6Luna_Client._spent
+        if self._max_cost is not None and spent > self._max_cost:
+            GPT6Luna_Client._budget_hit = True   # sticky: later calls fail before reaching the API
+            raise BudgetExceeded(f"spent ${spent:.2f}, past the quota cap ${self._max_cost:.2f}; stopping.")
 
     def _resolve_pricing_key(self, model_name: Optional[str]) -> Optional[str]:
         return self._model_variant

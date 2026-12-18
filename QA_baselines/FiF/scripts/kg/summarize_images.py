@@ -1,5 +1,5 @@
 """
-Image and crop summaries for a KG (DB15K, FB15K-237, ...), replicating LILaC's caption steps, via an OpenAI-compatible endpoint.
+Image and crop summaries for a KG (DB15K, FB15K-237, ...), replicating LILaC's caption steps, via the OpenAI API (or Mistral's, for mistral-* models).
 
     --target images  whole-image summaries, LILaC step 0 prompt (image_parser/summarize_images.py)
     --target crops   crop summaries, LILaC step 5 prompt (step5_add_subimages._qwen_caption_crops)
@@ -47,19 +47,9 @@ CROP_PROMPT = ("Generate a summary of the given image region. "
                "Include all the texts within it.")
 
 
-def load_key(env_path: str, name: str) -> str:
-    if os.environ.get(name):
-        return os.environ[name]
-    with open(env_path) as fh:
-        for line in fh:
-            k, _, v = line.strip().partition("=")
-            if k == name:
-                return v.strip().strip('"').strip("'")
-    raise SystemExit(f"{name} not found in environment or {env_path}")
-
-
 from src.algorithm.fif.data_structure.kg_graph.crops import lilac_crop_boxes  # noqa: E402  (LILaC crop rules)
 from src.algorithm.fif.data_structure.kg_graph.config import kg_config, kg_datasets  # noqa: E402
+from src.utils.llm_keys import endpoint, pricing, cost_usd  # noqa: E402
 
 
 def build_jobs(target: str, images_json: str, detections_jsonl: str):
@@ -84,9 +74,6 @@ def main() -> None:
     ap.add_argument("--images-json", default=None, help="default: <fif_dir>/serializations/image.json")
     ap.add_argument("--detections", default=None, help="default: <fif_dir>/detections/detections.jsonl")
     ap.add_argument("--model", default="gpt-6-luna")
-    ap.add_argument("--base-url", default="https://llmproxy.uva.nl")
-    ap.add_argument("--key-name", default="UvA_API_KEY")
-    ap.add_argument("--env-file", default=os.path.join(REPO_ROOT, ".env"))
     ap.add_argument("--workers", type=int, default=32)
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--max-cost", type=float, required=True, help="stop once this run's spend (USD) passes this")
@@ -122,10 +109,14 @@ def main() -> None:
     if not todo:
         return
 
-    client = openai.OpenAI(api_key=load_key(args.env_file, args.key_name), base_url=args.base_url, max_retries=0)
+    key, base_url = endpoint(args.model)   # OPENAI_API_KEY (gpt-*) or MISTRAL_API_KEY (mistral-*)
+    rates = pricing(args.model)
+    if rates is None:
+        print(f"[warn] no price for {args.model} in config/model/mllm/*: cost (and --max-cost) counts as $0", flush=True)
+    client = openai.OpenAI(api_key=key, base_url=base_url, max_retries=0)
     stop = threading.Event()
     lock = threading.Lock()
-    stats = {"ok": 0, "err": 0, "cost": 0.0, "truncated": 0, "budget_left": None}
+    stats = {"ok": 0, "err": 0, "cost": 0.0, "truncated": 0}
 
     def encode(job):
         img = Image.open(job["image_path"]).convert("RGB")
@@ -157,8 +148,7 @@ def main() -> None:
                 )
                 resp = raw.parse()
                 u = resp.usage
-                cost = raw.headers.get("x-litellm-response-cost")
-                spend, budget = raw.headers.get("x-litellm-key-spend"), raw.headers.get("x-litellm-key-max-budget")
+                cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", 0) or 0
                 rec = dict(job)
                 rec.update({
                     "model": resp.model, "prompt": prompt,
@@ -166,8 +156,7 @@ def main() -> None:
                     "finish_reason": resp.choices[0].finish_reason,
                     "usage": {"prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens,
                               "reasoning_tokens": getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", None)},
-                    "cost_usd": float(cost) if cost else None,
-                    "_budget_left": (float(budget) - float(spend)) if spend and budget else None,
+                    "cost_usd": round(cost_usd(rates, u.prompt_tokens, u.completion_tokens, cached), 8),
                     "seconds": round(time.time() - t0, 2), "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 })
                 return rec, None
@@ -201,14 +190,11 @@ def main() -> None:
                 rec, err = fut.result()
                 with lock:
                     if rec is not None:
-                        left = rec.pop("_budget_left")
                         out.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         out.flush()
                         stats["ok"] += 1
                         stats["cost"] += rec["cost_usd"] or 0.0
                         stats["truncated"] += rec["finish_reason"] == "length"
-                        if left is not None:
-                            stats["budget_left"] = round(left, 2)
                     elif err is not None:
                         with open(err_path, "a", encoding="utf-8") as fh:
                             fh.write(json.dumps({"id": job["id"], "image_path": job["image_path"], "error": err}) + "\n")
@@ -219,12 +205,12 @@ def main() -> None:
                 n_done += 1
                 if n_done % 500 == 0:
                     print(f"[summarize:{args.target}] {stats['ok']}/{len(todo)} ok, {stats['err']} errors, "
-                          f"{stats['truncated']} truncated, ${stats['cost']:.3f} spent, budget left ${stats['budget_left']}, "
+                          f"{stats['truncated']} truncated, ${stats['cost']:.3f} spent, "
                           f"{(time.time() - t_start) / 60:.1f} min", flush=True)
                 submit_next()
 
     print(f"[summarize:{args.target}] finished: {stats['ok']} ok, {stats['err']} errors, {stats['truncated']} truncated, "
-          f"${stats['cost']:.3f} spent, budget left ${stats['budget_left']}, {(time.time() - t_start) / 60:.1f} min",
+          f"${stats['cost']:.3f} spent, {(time.time() - t_start) / 60:.1f} min",
           flush=True)
 
 

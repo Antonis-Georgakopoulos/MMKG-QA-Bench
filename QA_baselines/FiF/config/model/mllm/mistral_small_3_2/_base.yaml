@@ -1,0 +1,29 @@
+name: mistral-small-3.2 (Mistral API)
+
+# Mistral Small 3.2 (Mistral-Small-3.2-24B-Instruct-2506) through Mistral's OpenAI-compatible
+# Chat Completions API. Not a thinking model: no reasoning_effort, and plain (non-streamed) requests.
+model_variant: mistral-small-2506
+stream: false
+send_reasoning_effort: false
+
+load_mode: remote
+base_url: https://api.mistral.ai/v1
+api_key_env: MISTRAL_API_KEY    # read from the environment or .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 300
+max_retries: 6
+
+reasoning_effort: low           # FiF passes it, but it is not sent (send_reasoning_effort: false)
+
+max_cost_usd: null
+
+# USD per 1M tokens (Mistral's list price for mistral-small; check the current price)
+pricing_usd_per_mtok:
+  mistral-small-2506:
+    input: 0.10
+    cached_input: 0.10
+    output: 0.30

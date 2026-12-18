@@ -1,5 +1,5 @@
 """
-Object detection on every image of a KG (DB15K, FB15K-237, ...; LILaC step-5 style), via an OpenAI-compatible endpoint.
+Object detection on every image of a KG (DB15K, FB15K-237, ...; LILaC step-5 style), via the OpenAI API (or Mistral's, for mistral-* models).
 
 Paths default to the graph's fif_dir (config/dataset/<dataset>/_base.yaml): reads
 <fif_dir>/serializations/image.json (from embed_kg.py --stage serialize), writes <fif_dir>/detections/.
@@ -38,21 +38,11 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, REPO_ROOT)
 
 from src.algorithm.fif.data_structure.kg_graph.config import kg_config, kg_datasets  # noqa: E402
+from src.utils.llm_keys import endpoint, pricing, cost_usd  # noqa: E402
 
 DETECT_PROMPT = ("Detect all objects in the image and return ONLY a JSON list "
                  "of {class, bbox_2d:[x1,y1,x2,y2]}. Do NOT include markdown or extra text.")
 SIZE_HINT = " The image is {w}x{h} pixels; give bbox_2d in pixel coordinates."
-
-
-def load_key(env_path: str, name: str) -> str:
-    if os.environ.get(name):
-        return os.environ[name]
-    with open(env_path) as fh:
-        for line in fh:
-            k, _, v = line.strip().partition("=")
-            if k == name:
-                return v.strip().strip('"').strip("'")
-    raise SystemExit(f"{name} not found in environment or {env_path}")
 
 
 def parse_detections(text: str):
@@ -77,9 +67,6 @@ def main() -> None:
     ap.add_argument("--images-json", default=None,
                     help="serialized image shard from embed_kg.py (ids + paths); default: <fif_dir>/serializations/image.json")
     ap.add_argument("--model", default="gpt-6-luna")
-    ap.add_argument("--base-url", default="https://llmproxy.uva.nl")
-    ap.add_argument("--key-name", default="UvA_API_KEY")
-    ap.add_argument("--env-file", default=os.path.join(REPO_ROOT, ".env"))
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--max-cost", type=float, default=15.0, help="stop submitting once this run's spend (USD) passes this")
@@ -114,9 +101,13 @@ def main() -> None:
     if not todo:
         return
 
-    client = openai.OpenAI(api_key=load_key(args.env_file, args.key_name), base_url=args.base_url, max_retries=0)
+    key, base_url = endpoint(args.model)   # OPENAI_API_KEY (gpt-*) or MISTRAL_API_KEY (mistral-*)
+    rates = pricing(args.model)
+    if rates is None:
+        print(f"[warn] no price for {args.model} in config/model/mllm/*: cost (and --max-cost) counts as $0", flush=True)
+    client = openai.OpenAI(api_key=key, base_url=base_url, max_retries=0)
     lock = threading.Lock()
-    stats = {"ok": 0, "err": 0, "cost": 0.0, "tokens": 0, "parse_fail": 0, "budget_left": None}
+    stats = {"ok": 0, "err": 0, "cost": 0.0, "tokens": 0, "parse_fail": 0}
     stop = threading.Event()
 
     def one(nid, path):
@@ -144,15 +135,13 @@ def main() -> None:
                 text = resp.choices[0].message.content or ""
                 dets, ok = parse_detections(text)
                 u = resp.usage
-                cost = raw.headers.get("x-litellm-response-cost")
-                spend, budget = raw.headers.get("x-litellm-key-spend"), raw.headers.get("x-litellm-key-max-budget")
+                cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", 0) or 0
                 return {
                     "id": list(nid), "image_path": path, "size": [w, h], "model": resp.model, "prompt": prompt,
                     "raw": text, "detections": dets, "parse_ok": ok,
                     "usage": {"prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens,
                               "reasoning_tokens": getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", None)},
-                    "cost_usd": float(cost) if cost else None,
-                    "_budget_left": (float(budget) - float(spend)) if spend and budget else None,
+                    "cost_usd": round(cost_usd(rates, u.prompt_tokens, u.completion_tokens, cached), 8),
                     "seconds": round(time.time() - t0, 2), "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 }
             except Exception as exc:
@@ -190,7 +179,6 @@ def main() -> None:
                 futures.pop(fut)
                 rec = fut.result()
                 if rec is not None:
-                    left = rec.pop("_budget_left")
                     with lock:
                         out.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         out.flush()
@@ -198,8 +186,6 @@ def main() -> None:
                         stats["cost"] += rec["cost_usd"] or 0.0
                         stats["tokens"] += rec["usage"]["prompt_tokens"] + rec["usage"]["completion_tokens"]
                         stats["parse_fail"] += 0 if rec["parse_ok"] else 1
-                        if left is not None:
-                            stats["budget_left"] = left
                     if stats["cost"] > args.max_cost and not stop.is_set():
                         print(f"[detect] cost cap ${args.max_cost} reached, stopping", flush=True)
                         stop.set()
@@ -207,14 +193,13 @@ def main() -> None:
                 if n_done % 250 == 0:
                     el = time.time() - t_start
                     print(f"[detect] {stats['ok']}/{len(todo)} ok, {stats['err']} errors, "
-                          f"{stats['parse_fail']} unparsed, ${stats['cost']:.3f} spent, "
-                          f"budget left ${stats['budget_left']}, {el/60:.1f} min", flush=True)
+                          f"{stats['parse_fail']} unparsed, ${stats['cost']:.3f} spent, {el/60:.1f} min", flush=True)
                 submit_next()
                 break
 
     el = time.time() - t_start
     print(f"[detect] finished: {stats['ok']} ok, {stats['err']} errors, {stats['parse_fail']} unparsed, "
-          f"{stats['tokens']:,} tokens, ${stats['cost']:.3f} spent, budget left ${stats['budget_left']}, "
+          f"{stats['tokens']:,} tokens, ${stats['cost']:.3f} spent, "
           f"{el/60:.1f} min", flush=True)
 
 

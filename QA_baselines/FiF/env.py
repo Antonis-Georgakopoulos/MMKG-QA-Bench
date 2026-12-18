@@ -25,9 +25,10 @@ WORK_DIRECTORY = os.environ.get(
 # Config subdirectory under WORK_DIRECTORY.
 CONFIG_DIR = "config"
 
-# Data mount root — datasets / algorithm_artifacts / algorithm_results live here.
-# There is no sensible default; set OMDR_MOUNT.
-MNT_DIRECTORY = os.environ.get("OMDR_MOUNT", "/abs/path/to/omdr_mountspace")
+# Data mount root — algorithm_artifacts / algorithm_results live here.
+# Defaults to data/fif_mount in this folder (the fif_mount archive from Zenodo, unzipped next to
+# data/DB15K_fif and data/FB15K-237_fif so its relative embedding links resolve). Set OMDR_MOUNT to override.
+MNT_DIRECTORY = os.environ.get("OMDR_MOUNT", os.path.join(WORK_DIRECTORY, "data", "fif_mount"))
 
 # OpenAI key for the chatgpt5* clients (imported by src/model/mllm/mllms/chatgpt5*/client.py).
 CHATGPT_API = os.environ.get("CHATGPT_API") or os.environ.get("OPENAI_API_KEY")

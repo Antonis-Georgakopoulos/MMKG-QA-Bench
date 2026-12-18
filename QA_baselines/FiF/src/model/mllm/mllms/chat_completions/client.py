@@ -1,16 +1,15 @@
 """
-Qwen3.6 / Qwen3.5 via the UvA LiteLLM proxy, reusing the gpt-6-luna client (retries, spend cap,
-call recording, Langfuse tracing) and therefore FiF's ChatGPT5 client (prompts, images, text extraction).
+Models behind an OpenAI-compatible Chat Completions API (Mistral's API; a local Ollama model),
+reusing the gpt-6-luna client (retries, spending cap, call recording, Langfuse tracing) and
+therefore FiF's ChatGPT5 client (prompts, images, text extraction).
 
-The proxy serves these models from vLLM, which has no Responses API: the Responses-style payload
-FiF builds is converted to a Chat Completions request, and the reply is wrapped back into an object
-with the fields FiF reads (output_text, usage.input_tokens / output_tokens / reasoning tokens).
-FiF's reasoning effort is passed as reasoning_effort (Qwen thinking; "low" in the paper's scripts).
-The thinking text itself (reasoning_content) is not part of the answer.
+These endpoints have no Responses API: the Responses-style payload FiF builds is converted to a
+Chat Completions request, and the reply is wrapped back into an object with the fields FiF reads
+(output_text, usage.input_tokens / output_tokens / reasoning tokens). FiF's reasoning effort is
+passed as reasoning_effort only when the config sets send_reasoning_effort (not for Mistral).
+Thinking text (<think>...</think>, reasoning_content) is not part of the answer.
 
-The request is streamed: the UvA gateway (Azure Application Gateway) cuts any non-streamed request
-after 90 s with a 504, and Qwen's thinking often takes longer than that. Streaming changes nothing in
-what is sent to the model or what it answers; the chunks are joined into one reply. A stream that
+Requests can be streamed (config: stream); the chunks are joined into one reply. A stream that
 breaks off midway is raised as a connection error, so the client's retry loop retries it.
 """
 
@@ -23,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 from openai import APIConnectionError
 
-from src.model.mllm.mllms.gpt6_luna_uva.client import GPT6LunaUvA_Client
+from src.model.mllm.mllms.gpt6_luna.client import GPT6Luna_Client
 
 _THINK = re.compile(r"<think>.*?</think>", re.S)
 
@@ -57,7 +56,7 @@ class _ChatAsResponses:
         kwargs: Dict[str, Any] = {}
         if self._send_effort and reasoning and reasoning.get("effort"):
             kwargs["reasoning_effort"] = reasoning["effort"]
-        if not self._stream:   # plain request (models that answer well within the gateway's 90 s)
+        if not self._stream:   # plain request
             raw = self._c.chat.completions.with_raw_response.create(
                 model=model, messages=_to_chat_messages(input), **kwargs)
             r = raw.parse()
@@ -103,8 +102,8 @@ class _Reply:
         )
 
 
-class QwenUvA_Client(GPT6LunaUvA_Client):
-    _CFG_NAME = "qwen3_6_uva"
+class ChatCompletions_Client(GPT6Luna_Client):
+    _CFG_NAME = "mistral_small_3_2"
 
     def __init__(self) -> None:
         super().__init__()
@@ -114,8 +113,8 @@ class QwenUvA_Client(GPT6LunaUvA_Client):
             send_reasoning_effort=cfg.get("send_reasoning_effort", True))
 
     def initiate(self) -> dict:
-        print(f"\n[QwenUvA_Client] Using model: {self._model_variant} via {self._client.base_url} "
-              f"(chat completions; key spend cap: {self._max_key_spend})\n")
+        print(f"\n[ChatCompletions_Client] Using model: {self._model_variant} via {self._client.base_url} "
+              f"(chat completions; spending cap: {self._max_cost})\n")
         return {"model_name": self._model_name, "model_variant": self._model_variant, "status": "initialized"}
 
 
@@ -124,5 +123,5 @@ _CLIENTS: Dict[str, type] = {}
 
 def make_client(cfg_name: str) -> type:
     if cfg_name not in _CLIENTS:
-        _CLIENTS[cfg_name] = type(f"QwenUvA_Client_{cfg_name}", (QwenUvA_Client,), {"_CFG_NAME": cfg_name})
+        _CLIENTS[cfg_name] = type(f"ChatCompletions_Client_{cfg_name}", (ChatCompletions_Client,), {"_CFG_NAME": cfg_name})
     return _CLIENTS[cfg_name]

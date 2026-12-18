@@ -23,11 +23,8 @@ from src.model.mllm.mllms.claude_sonnet._base import ClaudeSonnet, ClaudeSonnet_
 from src.model.mllm.mllms.claude_haiku._base import ClaudeHaiku, ClaudeHaiku_Factory
 from src.model.mllm.mllms.gpt4o_mini._base import GPT4oMini, GPT4oMini_Factory
 from src.model.mllm.mllms.kimi_k2_5._base import KimiK2_5, KimiK2_5_Factory
-from src.model.mllm.mllms.gpt6_luna_uva._base import GPT6LunaUvA, GPT6LunaUvA_Factory
-from src.model.mllm.mllms.qwen_uva._base import (
-    Qwen3_6UvA_Factory, Qwen3_5UvA_Factory, Qwen3_5_9B_Ollama_Factory,
-    MistralLarge4UvA_Factory, MistralSmall32UvA_Factory, Qwen25VLUvA_Factory,
-)
+from src.model.mllm.mllms.gpt6_luna._base import GPT6Luna, GPT6Luna_Factory
+from src.model.mllm.mllms.chat_completions._base import MistralSmall32_Factory, Qwen3_5_9B_Ollama_Factory
 
 
 MLLM_REGISTRY: Dict[str, Type[BaseMLLM]] = {
@@ -50,11 +47,7 @@ MLLM_REGISTRY: Dict[str, Type[BaseMLLM]] = {
     "claude_haiku": ClaudeHaiku_Factory,
     "gpt4o_mini": GPT4oMini_Factory,
     "kimi_k2_5": KimiK2_5_Factory,
-    "gpt6_luna_uva": GPT6LunaUvA_Factory,
-    "qwen3_6_uva": Qwen3_6UvA_Factory,
-    "qwen3_5_uva": Qwen3_5UvA_Factory,
+    "gpt6_luna": GPT6Luna_Factory,
+    "mistral_small_3_2": MistralSmall32_Factory,
     "qwen3_5_9b_ollama": Qwen3_5_9B_Ollama_Factory,
-    "mistral_large_4_uva": MistralLarge4UvA_Factory,
-    "mistral_small_3_2_uva": MistralSmall32UvA_Factory,
-    "qwen2_5_vl_uva": Qwen25VLUvA_Factory,
 }

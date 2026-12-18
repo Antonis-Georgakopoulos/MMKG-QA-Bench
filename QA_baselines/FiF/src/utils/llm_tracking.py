@@ -24,7 +24,7 @@ from env import WORK_DIRECTORY
 _local = threading.local()
 
 # Classes whose frames are skipped when looking for the calling step.
-_SKIP_CLASSES = {"GPT6LunaUvA_Client", "ChatGPT5_Client", "BaseAgent"}
+_SKIP_CLASSES = {"GPT6Luna_Client", "ChatCompletions_Client", "ChatGPT5_Client", "BaseAgent"}
 
 
 # ------------------------------------------------------------ call recording

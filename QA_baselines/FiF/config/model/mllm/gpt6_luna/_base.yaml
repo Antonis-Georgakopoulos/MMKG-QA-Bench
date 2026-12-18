@@ -1,0 +1,29 @@
+name: gpt-6-luna (OpenAI API)
+
+# OpenAI Responses API
+model_variant: gpt-6-luna
+
+load_mode: remote
+base_url: null                  # null = OpenAI's default endpoint
+api_key_env: OPENAI_API_KEY     # read from the environment or .env (never logged)
+
+remote_port: ""
+remote_host: ""
+local_dirname: ""
+
+timeout: 300
+max_retries: 4
+
+# Default reasoning effort (FiF passes its own, "low" in the paper's scripts)
+reasoning_effort: low
+
+# Hard stop once this process has spent this much (USD, computed from token usage and the prices
+# below). run_fif_kg.py sets it per run from --max-cost via FIF_MAX_COST. null = no cap.
+max_cost_usd: null
+
+# Pricing table (USD per 1M tokens), used to compute the cost of each call
+pricing_usd_per_mtok:
+  gpt-6-luna:
+    input: 0.10
+    cached_input: 0.10
+    output: 0.50

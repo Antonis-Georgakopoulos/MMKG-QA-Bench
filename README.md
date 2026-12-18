@@ -380,20 +380,53 @@ QA_baselines/FiF/data
 
 The graphs and images are read from `source_knowledge_graphs/` (Step 1).
 
+The object crops (`data/<GRAPH>_fif/crops/`) are **not** part of the Zenodo download. You rebuild them from the
+saved detections in step 1 below, before starting the indexer server.
+
 ##### 0. Setup
 
 ```bash
 pip install -r requirements.txt
 export PYTHONPATH=. OMDR_MOUNT=$PWD/data/fif_mount OMP_NUM_THREADS=1 KMP_DUPLICATE_LIB_OK=TRUE
-# optional: LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL in .env for tracing
+```
+
+Create `QA_baselines/FiF/.env` (or put the keys in the `.env` at the repository root):
+
+```
+OPENAI_API_KEY=...        # for gpt-6-luna
+MISTRAL_API_KEY=...       # for mistral-small-3.2
+LANGFUSE_PUBLIC_KEY=...   # optional: tracing
+LANGFUSE_SECRET_KEY=...
+LANGFUSE_BASE_URL=...
 ```
 
 FiF writes its derived files to `data/<GRAPH>_fif/` (set by `fif_dir` in `config/dataset/<DS>/_base.yaml`).
 The graph cache and run outputs go to `data/fif_mount/`.
 
-##### 1. Offline: build the artifacts (once per graph, `DS=db15k` or `fb15k237`)
+##### 1. Rebuild the object crops (required, once per graph)
 
-These files are included in the Zenodo download, so this step can be skipped.
+FiF uses an object crop of each detected region of every entity image. The Zenodo download contains the detections
+(`data/<GRAPH>_fif/detections/detections.jsonl`) and the crop summaries, but not the crop images themselves
+(about 88,000 for DB15K and 309,000 for FB15K-237). Rebuild them with:
+
+```bash
+python scripts/kg/make_crops.py --dataset db15k
+python scripts/kg/make_crops.py --dataset fb15k237
+```
+
+- No model calls and no API key: it cuts each detected box out of the source image and saves it as
+  `data/<GRAPH>_fif/crops/<image folder>/<image stem>/<n>_<class>.png` (DB15K takes about 1.5 minutes).
+- It reads the images from `source_knowledge_graphs/<graph>/images/` (Step 1), so download those first. The boxes are
+  pixel coordinates in the original images, so the crops are only correct for the same image files.
+- It skips crops that already exist, so it can be re-run. The last line reports how many crops were written and how
+  many failed (an image that could not be opened).
+- Run it before the first start of the indexer server: building the graph stops with
+  `crop missing, run scripts/kg/make_crops.py` if any crop is absent.
+
+##### 2. Offline: rebuild all artifacts from scratch (optional, once per graph, `DS=db15k` or `fb15k237`)
+
+Apart from the crops (step 1 above), these files are included in the Zenodo download, so this step can be skipped.
+It is only needed to rebuild everything from the source graphs, and steps 3, 5 and 6 call an LLM API.
 
 | # | Command | What it does / output |
 |---|---|---|
@@ -422,7 +455,7 @@ For FB15K-237, the crop summaries covered 301,464 crops and cost $47.22 (about 8
 | table_segment | 310,079 |
 | subimage | 309,223 |
 
-##### 2. Start the indexer server (one per graph; CPU works)
+##### 3. Start the indexer server (one per graph; CPU works)
 
 ```bash
 python src/algorithm/fif/data_structure/indexer/server.py \
@@ -434,12 +467,12 @@ curl -sf http://127.0.0.1:9010/health    # 9010 = db15k, 9011 = fb15k237
 - Later starts: it loads that cache. Delete the pickle if you change any artifacts.
 - It then loads the 7 shards into FAISS indexes.
 
-##### 3. Inference: retrieval, answer and scoring for each question
+##### 4. Inference: retrieval, answer and scoring for each question
 
 ```bash
 python -u scripts/kg/run_fif_kg.py --dataset $DS --questions-file point_questions.jsonl     --run-name ${DS}_fif_v1 --max-cost 10
 python -u scripts/kg/run_fif_kg.py --dataset $DS --questions-file filtering_questions.jsonl --run-name ${DS}_fif_v1 --max-cost 10
-# Mistral Small 3.2: add --llm mistral_small_3_2_uva and use run name ${DS}_fif_mistral_small_3_2
+# Mistral Small 3.2: add --llm mistral_small_3_2 and use run name ${DS}_fif_mistral_small_3_2
 ```
 
 For each question, the script runs these steps:
@@ -455,7 +488,7 @@ Outputs under `$OMDR_MOUNT/algorithm_results/fif/$DS/`:
 - `eval/<set>/<run>/{results.jsonl, summary.json, config.json}`
 - `retrieval/<set>_<run>_retrieval/{config.yaml, <run>.jsonl, details/<n>.json}`, a full trace for each question
 
-##### 4. Into the benchmark
+##### 5. Into the benchmark
 
 Copy each run's `results.jsonl` to `results/<DB15K|FB15K_237>/<set>/fif_rag/results_{gpt_6|mistral}.jsonl`.
 

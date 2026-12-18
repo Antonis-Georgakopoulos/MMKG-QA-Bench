@@ -16,7 +16,7 @@ other question sets just get the answers and retrieval traces.
 One JSON object per question in <out>/results.jsonl (resumable: questions with status "success" are
 skipped on rerun; errored ones are retried). <out>/summary.json has the totals.
 
-Every LLM call is recorded (step, input/output/reasoning tokens, proxy-reported cost, latency, error)
+Every LLM call is recorded (step, input/output/reasoning tokens, cost, latency, error)
 and traced to Langfuse (tags: fif, <set>, <question id>, inference_evaluation) when LANGFUSE_*
 keys are set in .env.
 
@@ -257,7 +257,7 @@ def _image_path(nid: Tuple[str, str]) -> Optional[str]:
 
 def run_question(task: Dict[str, Any]) -> Dict[str, Any]:
     from src.utils.llm_tracking import call_recording, observation, trace_attributes, flush_langfuse
-    from src.model.mllm.mllms.gpt6_luna_uva.client import BudgetExceeded
+    from src.model.mllm.mllms.gpt6_luna.client import BudgetExceeded
 
     cfg, raw, qidx = _W["cfg"], task["raw"], task["qidx"]
     qid = raw["qa_id"]
@@ -502,20 +502,6 @@ def run_task(task: Dict[str, Any]) -> Dict[str, Any]:
 
 # ============================================================ main
 
-def _key_spend(variant: str = "gpt-6-luna") -> Optional[float]:
-    """Current proxy spend of the UvA key, from one tiny call to the run's own model."""
-    import openai
-    from src.model.mllm.mllms.gpt6_luna_uva.client import _read_env_key
-    c = openai.OpenAI(api_key=_read_env_key("UvA_API_KEY"), base_url="https://llmproxy.uva.nl", max_retries=2)
-    if variant.lower().startswith(("qwen", "mistral")):   # Chat Completions only
-        raw = c.chat.completions.with_raw_response.create(
-            model=variant, messages=[{"role": "user", "content": "Reply with ok"}])
-    else:
-        raw = c.responses.with_raw_response.create(model=variant, input="Reply with ok", reasoning={"effort": "low"})
-    s = raw.headers.get("x-litellm-key-spend")
-    return float(s) if s else None
-
-
 def _summary(path: str) -> Dict[str, Any]:
     recs = [json.loads(l) for l in open(path, encoding="utf-8")]
     latest = {}
@@ -556,11 +542,9 @@ def _summary(path: str) -> Dict[str, Any]:
     return out
 
 
-# --llm choices: MLLM registry name -> model name on the UvA proxy
-LLM_VARIANTS = {"gpt6_luna_uva": "gpt-6-luna", "qwen3_6_uva": "Qwen3.6", "qwen3_5_uva": "Qwen3.5",
-                "qwen3_5_9b_ollama": "qwen3.5-9b-fif", "mistral_large_4_uva": "mistral-large-4-latest",
-                "mistral_small_3_2_uva": "mistral-small-3.2", "qwen2_5_vl_uva": "Qwen-2.5-VL"}
-LOCAL_LLMS = {"qwen3_5_9b_ollama"}    # run on this machine (Ollama): no UvA key spend to check
+# --llm choices: MLLM registry name -> model name recorded in the results
+LLM_VARIANTS = {"gpt6_luna": "gpt-6-luna", "mistral_small_3_2": "mistral-small-3.2",
+                "qwen3_5_9b_ollama": "qwen3.5-9b-fif"}
 
 
 def main() -> None:
@@ -570,10 +554,11 @@ def main() -> None:
     ap.add_argument("--questions-file", default=None,
                     help="file name in the dataset's questions_dir (default: questions_file of its config), or a path; "
                          "its name without .jsonl names the output folder")
-    ap.add_argument("--llm", default="gpt6_luna_uva", choices=list(LLM_VARIANTS),
-                    help="model for every FiF LLM call (retrieval agents and answer step), via the UvA proxy")
+    ap.add_argument("--llm", default="gpt6_luna", choices=list(LLM_VARIANTS),
+                    help="model for every FiF LLM call (retrieval agents and answer step): gpt6_luna (OpenAI API), "
+                         "mistral_small_3_2 (Mistral API) or qwen3_5_9b_ollama (local)")
     ap.add_argument("--workers", type=int, default=3)
-    ap.add_argument("--max-cost", type=float, required=True, help="stop once the UvA key spends this much more (USD)")
+    ap.add_argument("--max-cost", type=float, required=True, help="stop once this run has spent this much (USD)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--qids", nargs="*", default=None, help="only these qa_ids")
     ap.add_argument("--num-iterations", type=int, default=8)
@@ -628,20 +613,11 @@ def main() -> None:
         todo = todo[: args.limit]
 
     llm_variant = LLM_VARIANTS[args.llm]
-    spend0 = None
-    for attempt in range(0 if args.llm in LOCAL_LLMS else 6):   # the self-hosted models return short bursts of 502 Bad Gateway
-        try:
-            spend0 = _key_spend(llm_variant)
-            break
-        except Exception as exc:
-            if attempt == 5:
-                raise
-            print(f"[run] key spend check failed ({type(exc).__name__}), retrying", flush=True)
-            time.sleep(10 * (attempt + 1))
-    cap = (spend0 or 0.0) + args.max_cost
-    os.environ["FIF_MAX_KEY_SPEND"] = f"{cap:.4f}"
+    # Spending cap: the run stops once the cost of its finished questions passes --max-cost; each worker
+    # process also stops by itself at that amount (FIF_MAX_COST, read by the LLM client).
+    os.environ["FIF_MAX_COST"] = f"{args.max_cost:.4f}"
     print(f"[run] {len(qids)} questions, {len(done)} already done, {len(todo)} to do | workers={args.workers} | "
-          f"llm={llm_variant} | key spend {'n/a (local)' if spend0 is None else f'${spend0:.2f}'}, stop at ${cap:.2f} | out={out_path}", flush=True)
+          f"llm={llm_variant} | stop at ${args.max_cost:.2f} | out={out_path}", flush=True)
     if not todo:
         print(json.dumps(_summary(out_path), indent=1))
         return
@@ -652,7 +628,7 @@ def main() -> None:
            "llm": args.llm, "llm_variant": llm_variant, "embedder": "jinaclipv2", "reasoning_effort": args.reasoning_effort,
            "num_iterations": args.num_iterations, "component_char_limit": args.component_char_limit,
            "top_k_components": args.top_k_components}
-    json.dump({**cfg, "max_cost": args.max_cost, "key_spend_at_start": spend0, "started": time.strftime("%Y-%m-%dT%H:%M:%S")},
+    json.dump({**cfg, "max_cost": args.max_cost, "started": time.strftime("%Y-%m-%dT%H:%M:%S")},
               open(os.path.join(out_dir, "config.json"), "w"), indent=1)
 
     # FiF's retriever creates its output folders with a check-then-mkdir; create them here once so
@@ -682,7 +658,7 @@ def main() -> None:
                 print("[run] worker setup failed, stopping:\n" + rec["traceback"], flush=True)
                 pool.terminate()
                 break
-            if rec.get("status") == "budget_stopped" and not stopped:
+            if (rec.get("status") == "budget_stopped" or cost > args.max_cost) and not stopped:
                 print("[run] spending cap reached: stopping.", flush=True)
                 stopped = True
                 pool.terminate()
@@ -692,13 +668,6 @@ def main() -> None:
     summary["llm"] = llm_variant
     summary["run_time_min_this_session"] = round((time.time() - t0) / 60, 1)
     summary["questions_this_session"] = n
-    try:
-        if args.llm in LOCAL_LLMS:
-            raise RuntimeError("local model")
-        spend1 = _key_spend(llm_variant)
-        summary["key_spend_start_end"] = [spend0, spend1]
-    except Exception:
-        pass
     json.dump(summary, open(os.path.join(out_dir, "summary.json"), "w"), indent=1)
     print(json.dumps(summary, indent=1))
 
