@@ -2,9 +2,18 @@
 
 ![MMKG-QA-Bench](assets/MMKG-QA-Bench.png)
 
-## Evaluation
+## 🚀 Running the benchmark
 
-### Step 1: Download the knowledge graphs and images
+1. Download the QA pairs and the knowledge graphs from Zenodo (<LINK>) and place them as shown in
+   [Step 3](#-step-3-question-answer-pair-generation) (QA pairs) and [Step 1](#-step-1-download-the-knowledge-graphs-and-images) (knowledge graphs).
+2. Download the images with `download_images.py` (Step 1).
+3. Run your system on the questions in `qa_generation_outputs/` and compare its answers against the `answer` field.
+
+You can then run the QA baselines (Step 4) and the evaluation (Step 5). Steps 2 and 3 are only needed to generate new questions.
+
+## 🧪 Evaluation
+
+### 📥 Step 1: Download the knowledge graphs and images
 
 To reproduce the experiments, first download the knowledge graphs from Zenodo and place them in the [`source_knowledge_graphs`](source_knowledge_graphs) folder, following this structure:
 
@@ -33,7 +42,7 @@ python3 download_images.py DB15K
 python3 download_images.py FB15K-237
 ```
 
-### Step 2: Subgraph sampling
+### 🔍 Step 2: Subgraph sampling
 
 Each question is generated from a small subgraph of the knowledge graph: an entity with an image, plus the facts around it. This step selects those subgraphs. It needs no LLM, API key or extra packages, and it is deterministic (random seed 42), so re-running it produces the same files. Only entities whose images exist on disk are used, so complete Step 1 first.
 
@@ -60,7 +69,7 @@ python3 qa_generation_pipeline/sampling/fb15k237_subgraph_sampling.py --modes fi
 
 The output is written to `qa_generation_outputs/<graph>/subgraphs/`. We also provide the subgraphs we used to generate our questions in [`qa_generation_outputs/DB15K/subgraphs`](qa_generation_outputs/DB15K/subgraphs) and [`qa_generation_outputs/FB15K-237/subgraphs`](qa_generation_outputs/FB15K-237/subgraphs).
 
-### Step 3: Question-answer pair generation
+### 📝 Step 3: Question-answer pair generation
 
 This step turns each sampled subgraph into one question-answer pair. The subgraph's facts and image are sent to an LLM, which writes the question, and the code then checks the result against the graph. Unlike sampling, this step calls an API, so it costs money and its output is not deterministic.
 
@@ -114,9 +123,9 @@ qa_generation_outputs
 
 Note that running Step 3 with `--model gpt-6.1-sol` adds new pairs to these same files, so use a different `--output-dir` if you want to keep them unchanged.
 
-### Step 4: QA baselines
+### 🤖 Step 4: QA baselines
 
-Each baseline answers the questions in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/` and writes its answers to `results/<graph>/<question type>/<approach>/`.
+Each baseline answers the questions in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/`. The evaluation (Step 5) reads the answers from `results/<graph>/<question type>/<approach>/`.
 
 #### Agentic system
 
@@ -209,6 +218,8 @@ QA_baselines/OpenSearch-SQL/data
         └── fb15k_raw_value.pkl.gz
 ```
 
+The images are read from `source_knowledge_graphs/<graph>/images/` (Step 1).
+
 ##### 3. Preprocessing (once per dataset)
 
 Shorthand used below:
@@ -230,7 +241,7 @@ $RUN preprocessing/database_schema_generation.py --dataset $DS
 $RUN preprocessing/column_retrieval_preprocessing.py --dataset $DS
 ```
 
-The scripts default to `--model gpt-6.1-sol`.
+Scripts a and b call an LLM and default to `--model gpt-6.1-sol`.
 
 ##### 4. Few-shot examples
 
@@ -269,7 +280,7 @@ $RUN preprocessing/fewshot_generation.py --dataset $DS \
 ##### 5. Inference
 
 Inference runs on the benchmark questions in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/`
-at the repository root (`DB15K` for `db15k`, `FB15K-237` for `fb15k`). Both scripts below read them from
+at the repository root (`DB15K` for `db15k`, `FB15K-237` for `fb15k`). The script below reads them from
 there by default; the path is set in `preprocessing/dataset_paths.py` (`test_questions`) and in `preprocessing/run_all.sh`.
 
 The whole question set (skips questions that already have a result and retries failures up to 3 times):
@@ -281,13 +292,13 @@ preprocessing/run_all.sh fb15k point gpt-6-luna gpt-6-luna \
     >> preprocessing/output/fb15k/run_all_point_gpt_6_luna_single.log 2>&1
 ```
 
-`--model` drives the pipeline's LLM steps; `--flock-model` is the vision model behind Flock's
-image calls inside the generated SQL. The provider follows from the model name (`src/llm/providers.py`):
+`model` drives the pipeline's LLM steps (default `gpt-6-luna`); `flock_model` is the vision model behind Flock's
+image calls inside the generated SQL (default `gpt-6-luna`). The provider follows from the model name (`src/llm/providers.py`):
 `gpt-*` models go to OpenAI, `mistral-*` models to Mistral (`mistral-small-3.2` is sent as `mistral-small-2506`).
 
 Results: `results/<graph>/<kind>_questions/text-to-SQL_duckdb/<kind>_questions_results_<model>_single.jsonl`
 at the repository root (graph folder `DB15K` or `FB15K_237`), where the evaluation scripts read them. One row per
-question, with the SQL, the answer and any error. Per-question logs are in `preprocessing/output/<ds>/run_logs/`.
+question, with the SQL, the answer and any error. Per-question logs are in `preprocessing/output/<ds>/run_logs/` (in a subfolder per model for models other than `gpt-6-luna`).
 SQL time limits are 900 s for DB15K and 3600 s for FB15K, set in `preprocessing/dataset_paths.py`.
 
 #### Query-Driven RAG (QDR)
@@ -354,6 +365,8 @@ python fb15k_inference/run_eval.py --questions $Q/filtering_questions.jsonl --ou
 Without `--questions`, the scripts use the point questions of their graph.
 Each run writes `<questions name>_answers.jsonl` (one line per question) and `<questions name>_logs/` to `--out-dir`.
 Re-running a command skips questions that are already answered. For a quick test, add `--limit 2`.
+
+Copy each `<questions name>_answers.jsonl` to `results/<DB15K|FB15K_237>/<questions name>/query_driven_rag/results_{gpt_6|mistral}.jsonl`.
 
 
 #### FiF RAG
@@ -492,7 +505,7 @@ Outputs under `$OMDR_MOUNT/algorithm_results/fif/$DS/`:
 
 Copy each run's `results.jsonl` to `results/<DB15K|FB15K_237>/<set>/fif_rag/results_{gpt_6|mistral}.jsonl`.
 
-### Step 5: Evaluation scores
+### 📊 Step 5: Evaluation scores
 
 To get the main results, run these scripts from the repository root, in this order:
 
