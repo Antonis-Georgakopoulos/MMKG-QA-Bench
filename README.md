@@ -100,7 +100,68 @@ The results are written to `qa_generation_outputs/<graph>/generated_questions/<m
 | `*.invalid.jsonl` | Subgraphs the LLM rejected as unsuitable, with its reason. |
 | `*.errors.jsonl` | Requests that failed (API or parsing errors). |
 
-### Step 4: Evaluation scores
+The benchmark questions (200 per graph and question type) are included in this repository and on Zenodo. If you download them from Zenodo, place them so the baselines and the evaluation can find them:
+
+```
+qa_generation_outputs
+├── DB15K/generated_questions/gpt-6.1-sol/
+│   ├── point_questions.jsonl
+│   └── filtering_questions.jsonl
+└── FB15K-237/generated_questions/gpt-6.1-sol/
+    ├── point_questions.jsonl
+    └── filtering_questions.jsonl
+```
+
+Note that running Step 3 with `--model gpt-6.1-sol` adds new pairs to these same files, so use a different `--output-dir` if you want to keep them unchanged.
+
+### Step 4: QA baselines
+
+Each baseline answers the questions in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/` and writes its answers to `results/<graph>/<question type>/<approach>/`.
+
+#### Agentic system
+
+An LLM agent answers each question in a fresh session, exploring the graph files and images with its own tools. The scripts are in [`QA_baselines/agentic`](QA_baselines/agentic):
+
+| Script | Agent and model |
+|---|---|
+| `run_questions_codex.py` | Codex CLI with `gpt-6-luna` |
+| `run_questions_vibe.py` | Mistral Vibe (version 3.2.1) with Mistral Small 3.2 |
+| `run_questions.py` | Shared code: prompt, options, result files and resuming |
+
+Both runners isolate each question in the same way:
+
+- **Question only:** the agent receives just the question text, in the same prompt for both agents. The answers and all other fields of the question files are never passed on.
+- **Fresh session per question:** nothing carries over between questions, and no memory, plugins or user settings are loaded.
+- **Graph files only:** the agent works on a read-only copy of the graph in a temporary folder. It cannot read the rest of the repository (scripts, question files with gold answers, other results, `.env`) or the rest of the machine.
+- **No internet:** network access is blocked, and network and install commands (`curl`, `wget`, `git`, `pip`, ...) are disabled.
+- **Limits:** at most 1200 seconds and 40 turns per question.
+
+
+Requirements:
+
+- macOS (the Vibe runner uses `sandbox-exec`) and Python 3, with no extra packages.
+- **Codex:** the [Codex CLI](https://github.com/openai/codex), logged in once (`codex login`).
+- **Vibe:** [uv](https://docs.astral.sh/uv/), which installs Vibe automatically, and `MISTRAL_API_KEY` in your environment or in `.env`.
+
+Run from the repository root:
+
+```bash
+# Codex with gpt-6-luna
+python3 QA_baselines/agentic/run_questions_codex.py DB15K point_questions
+python3 QA_baselines/agentic/run_questions_codex.py DB15K filtering_questions
+python3 QA_baselines/agentic/run_questions_codex.py FB15K-237 point_questions
+python3 QA_baselines/agentic/run_questions_codex.py FB15K-237 filtering_questions
+
+# Vibe with Mistral Small 3.2
+python3 QA_baselines/agentic/run_questions_vibe.py DB15K point_questions
+python3 QA_baselines/agentic/run_questions_vibe.py DB15K filtering_questions
+python3 QA_baselines/agentic/run_questions_vibe.py FB15K-237 point_questions
+python3 QA_baselines/agentic/run_questions_vibe.py FB15K-237 filtering_questions
+```
+
+Results go to `results/<graph>/<question type>/agentic_system/<model>/`, with one folder per question. Re-running a command skips questions that already succeeded. Keep the default time limit (1200 s) and turn limit (40) to match our runs. For a quick test, add `--limit 2 --out <scratch folder>`.
+
+### Step 5: Evaluation scores
 
 To get the main results, run these scripts from the repository root, in this order:
 
