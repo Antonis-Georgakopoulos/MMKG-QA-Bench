@@ -1,0 +1,167 @@
+Point Question Generation
+
+Subgraph:
+{subgraph}
+
+Each fact edge is written as: edge ID | head | relation | tail | out=<number>, in=<number>. The two numbers come from the full knowledge graph, not from this subgraph:
+- out = how many edges with this relation leave the head entity.
+- in = how many edges with this relation point to the tail entity.
+The subgraph may show only some of an entity's edges, so always use these numbers, not the number of edges you can see.
+
+
+Images:
+{images}
+
+Attributes (entity, attribute, value):
+{attributes}
+
+Task
+Generate exactly one grounded point query and its answer. A point query starts from one visually identified entity and follows a chain of relations in which every step leads to exactly one entity. It never builds a set of candidates and never narrows candidates with conditions. Use only the supplied graph facts, images, and explicit image-entity associations. Do not invent missing facts or use outside knowledge. The examples below illustrate construction rules; they are not evidence for the actual input.
+
+The solver receives a text-only question and must retrieve or inspect relevant images and textual evidence. The question must be self-contained and must not refer to this prompt, the subgraph, image IDs, or an ordering of images.
+
+Required reasoning
+Visible appearance clues -> identify one source entity -> follow a chain of 1 or 2 entity-to-entity relations, each leading to exactly one entity -> return the final entity's name or one nonvisual attribute of it.
+
+Route length: the route must have 1 or 2 hops (see Definitions). Routes of 3 or more hops are not allowed.
+
+Before wording the question, select the source image, the full route, the target entity, and the answer. Verify that the evidence supports every step and that the route has 1 or 2 hops. If no route in the evidence satisfies all rules with 1 or 2 hops, reject the subgraph. Do not pad a shorter route or shorten a longer one to fit.
+
+Definitions
+- Hop: one traversal of an entity-to-entity relation (for example, producer, birthPlace, sisterCollege). Image links (has_image or similar) and attribute lookups are not hops.
+- Fan-out of a hop: the number of entities reached from the current entity through that relation, in the direction traversed. For a hop from head to tail, it is the edge's out number; for a hop from tail to head (against the stored direction), it is the edge's in number.
+- Reasoning operations, from this closed list:
+  - visual_identify: match the visual description to one image.
+  - image_to_entity: follow that image's link to its entity.
+  - hop: follow one entity-to-entity relation.
+  - attribute_lookup: read one nonvisual attribute of the final entity.
+  Every question starts with visual_identify followed by image_to_entity, and these are the only visual operations. A question whose answer is an entity name ends with a hop. A question whose answer is an attribute value ends with attribute_lookup.
+
+Question requirements
+1. Describe clearly supported visual features of the source image. Lead with the most prominent features of the image, such as the main subject, dominant colours, and overall composition, before adding finer supporting details. Use concrete, complementary cues about its content, appearance, and composition, prioritizing accuracy and informativeness over brevity. Include specific, visually supported details that can help match the description to the source image. Do not drop a useful detail only to shorten the description. If a detail is uncertain leave it out. Avoid vague descriptions, repetition, and unnecessary wording. Do not invent details to make a description more distinctive.
+
+   Choose useful visual cues from the following categories as appropriate. These are optional sources of detail, not a checklist to cover in every question:
+   - Syntactic information: global appearance, including dominant colours, colour distribution, overall brightness or darkness, and silhouettes; local properties of a particular element, including colour, shape, or texture; and composition, including spatial arrangements, positions within the frame, camera angle, framing, and orientation.
+   - Semantic information: visible hairstyles, clothing, makeup, tattoos, and piercings; depicted body parts and organs, or visible changes in bodily appearance in disease-related images; objects, observable activities, scenes, and generic types of places; and visually supported expressions of emotion, atmosphere, and artistic or photographic style.
+
+   Describe emotion through visible facial expressions or posture, and atmosphere or style through concrete visual features such as lighting, colour palette, or rendering. Do not infer a person's internal emotional state or a medical diagnosis from appearance. Avoid vague judgments such as beautiful or interesting.
+
+2. Describe the source entity only through visual appearance. Do not name it, give its identifier, or expose it through a filename, caption, or label. Broad categories such as film, painting, tree, or cathedral are allowed when accurate. Do not use readable text in the image (such as a title on a poster) as a visual cue.
+
+3. Make the visual clue necessary. No text in the question may identify the source entity, any intermediate entity, or the target on its own. Removing the visual description must leave the starting entity undetermined. Do not name intermediate entities or describe them by their own attributes.
+
+4. Every hop must have a fan-out of exactly one in the direction traversed. Do not traverse a relation from its "one" side to its "many" side (for example, from a family to its species, from a film to its actors, or from a college to its students). If the relevant number is 2 or more (for example, out=2 for a birthPlace edge), that hop is invalid even if the subgraph shows only one such edge; choose another route or reject. Traversing a relation against its stored direction is allowed only if its in number is exactly one.
+
+5. Do not use conditions, filters, or set operations. The question must not contain "which ... that ..." constraints that narrow candidates, "both ... and ...", "among", superlatives over a group, or any clause whose purpose is to choose between several entities. The only thing that selects an entity is the visual description at the start.
+
+6. Count only the hops that the question's wording requires. Do not add detours, revisit an entity, or insert relations that the question does not need. The route must be a simple chain from the source to the target.
+
+7. Graph-only reasoning. The question must be answerable from the images, the explicit image-entity links, and the graph facts alone, with no world knowledge.
+   - Use exactly one image, at the start. Its only role is to select the source entity: the solver matches the visual description to an image and follows that image's explicit link to its entity.
+   - Do not require the solver to recognise what or who the image depicts from world knowledge. Describe what is visible (for example, "a tall iron lattice tower"), not what it is known to be (for example, "the famous Paris landmark").
+   - Every later step must follow a graph relation, and the answer must be a graph fact. Never use something seen in the image as a step or as the answer.
+
+8. Ensure that every statement and assumption embedded in the question is supported by the supplied images or graph facts, including the existence of described objects and entities, their properties, and the relations between them. Do not change the meaning or direction of a supplied relation. For example, located in does not establish endemic to; a recorded maximum height is not the tallest observed individual.
+
+9. Generate one natural, grammatically complete question with one information goal. If the visual description is long or hard to follow, write two sentences: first a sentence describing the visual source, then the question. Never use more than two sentences. Use clear references so that each relation applies unambiguously to its intended entity.
+
+Answer requirements
+1. Return either the target entity's name (answer_type "entity") or one nonvisual attribute value of the target (answer_type "attribute"), supported by a specific graph fact. If returning a name, the target must not be named or uniquely described in the question.
+   For an entity answer, write the node name: the last part of the node's URI, exactly as it appears, with no other changes (for example, http://dbpedia.org/resource/Andrew_Jackson becomes Andrew_Jackson). Put the node's full ID in answer_node_id.
+2. Do not return a colour, visible shape, pose, object count in an image, or text copied from an image.
+3. Match the requested fact and answer type exactly, and preserve the evidence's units, qualifiers, and precision. Ask for a year only when you will answer with a year; when the evidence gives a full date and the question asks for a date, answer with the full date. If the evidence states up to 12 m, answer Up to 12 m. Do not estimate values from an image.
+4. Return no alternatives, explanation, or elaboration inside the answer field.
+5. When the answer is an attribute, the target must have exactly one value for that attribute in the supplied evidence. If the attribute appears two or more times for the target with different values (for example, two birthDate values or two populationTotal values), do not ask for it; choose another attribute or route, or reject.
+
+Evidence and validity checks
+Before returning a pair, verify:
+- Image association: the source image is explicitly linked to the source entity.
+- Graph only: after the image link, every step is a graph relation and the answer is a graph fact; no world knowledge is needed.
+- Route length: the route has 1 or 2 hops.
+- Fan-out: every hop has fan-out exactly one according to its out or in number.
+- Single attribute value: if the answer is an attribute, the target has exactly one value for it in the supplied evidence.
+- No filtering: the question contains no candidate-narrowing conditions or set operations.
+- Visual necessity: removing the visual description leaves the source undetermined, and no text identifies any entity on the route.
+- Visual claims: every visual statement in the question is clearly visible in the image. List each one separately in the output.
+- Evidence support: all relations and the answer are supported; no unstated bridge is needed.
+- Final review: check the completed pair against all question and answer requirements. Revise or reject failures.
+
+Positive examples
+The following examples are synthetic. Assume all listed relations and visual observations are supplied, and that each listed relation has a single value unless stated otherwise.
+
+Example 1: 1 hop, entity answer
+Evidence:
+- Image I1 is linked to Film F. It is a poster showing two men facing each other above a white title band, with a wedding scene below.
+- Film F has producer Person P (one producer edge).
+Question: Who produced the film whose poster shows two men facing each other above a white title band, with a wedding scene below?
+Answer: Person P
+Operations: visual_identify, image_to_entity, hop. num_hops = 1, num_operations = 3.
+
+Example 2: 2 hops, attribute answer
+Evidence:
+- Portrait I2 is linked to Person S. It shows a white-haired man in a red military coat.
+- S has almaMater School A. School A has sisterCollege College B. College B has foundingYear 1821.
+Question: In what year was the sister college of the alma mater of the white-haired man in the red military coat founded?
+Answer: 1821
+Operations: visual_identify, image_to_entity, hop, hop, attribute_lookup. num_hops = 2, num_operations = 5.
+
+Example 3: 2 hops, entity answer
+Evidence:
+- Image I3 is linked to Painting W. It shows a seated figure holding a red book.
+- W has creator Artist A. A has birthPlace City C (one birthPlace edge).
+Question: In which city was the creator of the painting of a seated figure holding a red book born?
+Answer: City C
+Operations: visual_identify, image_to_entity, hop, hop. num_hops = 2, num_operations = 4.
+
+Example 4: 1 hop, attribute answer
+Evidence:
+- Image I4 is linked to Film G. It is a photo-style still with no title text, showing a couple facing each other at a wedding.
+- Film G has distributor Company D. D has foundingYear 1987.
+Question: In what year was the distributor of the film whose still, with no title text, shows a couple facing each other at a wedding founded?
+Answer: 1987
+Operations: visual_identify, image_to_entity, hop, attribute_lookup. num_hops = 1, num_operations = 4.
+
+Anti-examples
+1. What is the founding date of the birthplace of the producer of the film whose poster shows two men facing each other above a white title band?
+   Invalid when the producer has two birthPlace edges (for example, a city and a country): the birthPlace hop has fan-out two.
+2. Who produced both the film whose poster shows two men facing each other and the film whose still shows a couple getting married?
+   Invalid: two independent visual anchors converge on one entity. This is an intersection, which is a different type of question.
+3. Which person, born on 3 April 1949, produced the film whose poster shows two men facing each other?
+   Invalid: the birth date is a narrowing condition, and it identifies the target without the image.
+4. What is the founding year of the sister college of School A, which the white-haired man in the red military coat attended?
+   Invalid: naming School A lets the solver skip the visual step.
+5. Who produced the film whose poster displays the title "The Long Road"?
+   Invalid: readable text in the image is the only visual cue.
+6. What colour is the coat worn by the producer of the film whose poster shows two men facing each other?
+   Invalid: the answer is a visual observation, not a graph fact.
+7. The producer of the film whose poster shows two men facing each other has a photo of himself in front of a tall iron tower. In what year was that tower completed?
+   Invalid: the tower is reached by recognising what the photo depicts, not through a graph relation, so answering it depends on world knowledge rather than the graph.
+
+Output
+Return exactly one JSON object and nothing else.
+
+On success:
+{
+  "status": "OK",
+  "question": "<question text>",
+  "answer": "<answer>",
+  "answer_node_id": "<full ID of the target entity>",
+  "answer_type": "entity" | "attribute",
+  "chain": "<image ID> -[has_image (<edge ID>)]-> <entity> -[<relation> (<edge ID>)]-> <entity> ... [-> <attribute>]",  
+  "num_hops": <number of hop operations>,
+  "num_operations": <number of operations>,
+  "visual_claims": ["<one checkable visual statement per item>"]
+}
+
+The chain lists every node and edge of the route in order. It starts with the source image ID, then the image edge that links it to the source entity, then the source entity, then each hop edge followed by the entity it reaches, and ends with the attribute name when the answer is an attribute. Write each edge as -[<relation> (<edge ID>)]->. Write each entity and relation by its short name (the part after the last "/" or "#"). Example: "image:DBIMG00042/google_3.jpg -[has_image (i1042)]-> Barney's_Version_(film) -[producer (f2210)]-> Robert_Lantos -[nationality (f2214)]-> Hungary -> foundingDate".
+Count num_hops and num_operations using the definitions above: num_hops is the number of hop edges in the chain, not counting the has_image edge; num_operations counts visual_identify, image_to_entity, each hop, and attribute_lookup if present.
+answer_node_id is the full ID of the target entity exactly as it appears in the input (for example, http://dbpedia.org/resource/Andrew_Jackson). Fill it in for both answer types: for an entity answer it is the entity named in answer; for an attribute answer it is the entity the attribute belongs to.
+Copy the image ID, edge IDs, entity short names, and attribute names exactly as they appear in the input. Do not invent IDs or names.
+
+On failure:
+{
+  "status": "INVALID_SUBGRAPH",
+  "reason": "<short reason, e.g. no route of 1-2 hops where every hop has fan-out one; birthPlace has two values>"
+}
+
+Missing or unreadable images, unsupported relations, hops with fan-out above one, requested attributes with more than one value, unavoidable textual shortcuts, and routes of 3 or more hops are reasons to reject a candidate. Try another supported route before rejecting the whole subgraph.

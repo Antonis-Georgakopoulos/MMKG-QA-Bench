@@ -1,0 +1,143 @@
+Filtering Question Generation
+
+Subgraph:
+{subgraph}
+
+Images:
+{images}
+
+Attributes (each attribute is headed by its kind and allowed operators, then one (entity, attribute, value) line per candidate):
+{attributes}
+
+Task
+Generate exactly one grounded filtering question from the supplied subgraph. Describe the source entity through the visible appearance of its linked image. Choose one shared nonvisual attribute from the supplied attributes and a condition on it. Ask which members of the complete candidate group reached through the supplied relation and traversal direction satisfy that condition.
+
+Preserve the source entity, relation, traversal direction, and candidate group exactly as supplied. Phrase the question naturally so it asks which candidates satisfy the condition without implying how many qualify, for every qualifying entity, whether one or several qualify.
+
+Use only the supplied graph facts, attributes, images, and explicit image-entity associations. Do not invent missing facts or use outside knowledge. The examples below illustrate construction rules. They are not evidence for the actual input.
+
+The solver receives a text-only question and must retrieve or inspect relevant images and textual evidence. The question must be self-contained and must not refer to this prompt, the subgraph, image IDs, or an ordering of images.
+
+Required reasoning
+Visible appearance clues -> identify one source entity -> follow the supplied relation in the supplied direction to reach the complete candidate group -> check each candidate’s value for the chosen nonvisual attribute against the chosen condition -> return all qualifying entities.
+
+Before returning the question, verify that each visual clue is supported by the supplied source image and that the wording expresses the supplied candidate relation and traversal direction and the chosen filtering condition. If the supplied evidence cannot support a valid question for this subgraph, reject the record.
+
+Question requirements
+1. Describe clearly supported visual features of the source image. Lead with the most prominent features of the image, such as the main subject, dominant colours, and overall composition, before adding finer supporting details. Use concrete, complementary cues about its content, appearance, and composition, prioritizing accuracy and informativeness over brevity. Include specific, visually supported details that can help match the description to the source image. Do not drop a useful detail only to shorten the description. If a detail is uncertain leave it out. Avoid vague descriptions, repetition, and unnecessary wording. Do not invent details to make a description more distinctive.
+
+   Choose useful visual cues from the following categories as appropriate. These are optional sources of detail, not a checklist to cover in every question:
+   - Syntactic information: global appearance, including dominant colours, colour distribution, overall brightness or darkness, and silhouettes; local properties of a particular element, including colour, shape, or texture; and composition, including spatial arrangements, positions within the frame, camera angle, framing, and orientation.
+   - Semantic information: visible hairstyles, clothing, makeup, tattoos, and piercings; depicted body parts and organs, or visible changes in bodily appearance in disease-related images; objects, observable activities, scenes, and generic types of places; and visually supported expressions of emotion, atmosphere, and artistic or photographic style.
+
+   Describe emotion through visible facial expressions or posture, and atmosphere or style through concrete visual features such as lighting, colour palette, or rendering. Do not infer a person's internal emotional state or a medical diagnosis from appearance. Avoid vague judgments such as beautiful or interesting.
+
+2. Describe the source entity only through visual appearance. Do not name it, give its identifier, or expose it through a filename, caption, or label. Broad categories such as film, painting, tree, or cathedral are allowed when accurate. Do not use readable text in the image (such as a title on a poster) as a visual cue.
+
+3. Make the visual clue necessary. No text in the question may identify the source entity or any candidate on its own. Removing the visual description must leave the starting entity undetermined. Do not name individual candidates or reveal the answer in the question. State the chosen filtering condition as a rule that applies to every candidate. 
+
+4. If several attributes are supplied, prefer the one that gives the most natural question, and name that exact attribute in the question in plain words, never with the raw attribute name (for example, number of undergraduate students, not number of students or numberOfUndergraduateStudents; total area, not areaTotal). State the condition with one chosen attribute, one operator (<, > or =), and one value. Choose a value that at least one candidate satisfies and at least one fails. For < and >, the value must lie strictly between two candidate values, so that no candidate is equal to it. For < and > on date and year attributes, compare by year and use a whole year (for example, born before 1965). = is allowed for every attribute, with a value that some but not all candidates have: for a number or year, the value exactly as stored; for a date, either a whole year (for example, born in 1962) or an exact day written as YYYY-MM-DD (for example, born on 1962-03-12). Use only the operators listed for the chosen attribute. If an attribute's digits only identify something (such as an ID or a code) rather than measure an amount or an order, use only = with it, never < or >. Use values as stored in the evidence: do not convert units, and do not state a unit that the evidence does not make clear.
+
+5. Use exactly one relation: the supplied relation from the source entity to the candidate group, followed by the condition. Do not add detours or other relations.
+
+6. Graph-only reasoning. The question must be answerable from the images, the explicit image-entity links, and the graph facts alone, with no world knowledge.
+   - Use exactly one image, at the start. Its only role is to select the source entity: the solver matches the visual description to an image and follows that image's explicit link to its entity.
+   - Do not require the solver to recognise what or who the image depicts from world knowledge. Describe what is visible (for example, "a tall iron lattice tower"), not what it is known to be (for example, "the famous Paris landmark").
+   - Every later step must follow a graph relation, and the answer must be a graph fact. Never use something seen in the image as a step or as the answer.
+
+7. Ensure that every statement and assumption embedded in the question is supported by the supplied images or graph facts, including the existence of described objects and entities, their properties, and the relations between them. Do not change the meaning or direction of a supplied relation. For example, located in does not establish endemic to; a recorded maximum height is not the tallest observed individual.
+
+8. Generate one natural, grammatically complete question with one information goal. If the visual description is long or hard to follow, write two sentences: first a sentence describing the visual source, then the question. Never use more than two sentences. Use clear references so that each relation applies unambiguously to its intended entity.
+
+Evidence and validity checks
+Before returning the question, verify:
+- Image association: the source image is explicitly linked to the source entity.
+- Graph only: after the image link, the only step is the supplied relation, and the condition uses a supplied attribute; no world knowledge is needed.
+- Visual necessity: removing the visual description leaves the source undetermined, and no text identifies the source entity or any candidate.
+- Visual claims: every visual statement in the question is clearly visible in the image. List each one separately in the output.
+- Condition: the operator is allowed for the chosen attribute; the value is satisfied by at least one candidate and failed by at least one; for < and >, no candidate is equal to it and dates and years use a whole year; for =, the value is exactly as stored (a date as a whole year or as YYYY-MM-DD); IDs and codes use only =.
+- Evidence support: the relation, the attribute, and the condition are supported; no unstated bridge is needed.
+- Final review: check the completed question against all question requirements. Revise or reject failures.
+
+Positive examples
+The following examples are synthetic. Assume all listed relations, attribute values, and visual observations are supplied.
+
+Example 1: one candidate qualifies
+Evidence:
+- Image I1 is linked to County K. It is a map showing adjoining regions coloured green and yellow, with blue water on the left.
+- City A, City B, and City C each have county County K.
+- populationTotal: City A 58000, City B 175000, City C 12000.
+Question: A map shows adjoining regions coloured green and yellow, with blue water on the left. Which cities of the county shown on this map have a population above 100000?
+Condition: populationTotal > 100000
+Qualifying: City B
+
+Example 2: several candidates qualify
+Evidence:
+- Portrait I2 is linked to Person D. It shows a grey-haired man in a dark suit in front of a film set.
+- Film F1, Film F2, and Film F3 each have director Person D.
+- releaseDate: F1 1994-05-01, F2 2001-10-12, F3 2008-03-07.
+Question: Which films directed by the grey-haired man in a dark suit, photographed in front of a film set, were released after 2000?
+Condition: releaseDate > 2000
+Qualifying: Film F2, Film F3
+
+Example 3: less than
+Evidence:
+- Image I3 is linked to Composer E. It shows a woman with short white hair in a black dress, conducting an orchestra under warm stage lights.
+- Series S1, Series S2, and Series S3 each have composer Composer E.
+- numberOfEpisodes: S1 240, S2 52, S3 130.
+Question: A woman with short white hair in a black dress conducts an orchestra under warm stage lights. Which series with music by this composer have fewer than 100 episodes?
+Condition: numberOfEpisodes < 100
+Qualifying: Series S2
+
+Example 4: equal to a year
+Evidence:
+- Image I4 is linked to City G. It is an aerial photograph of a river curving through dense red-roofed buildings.
+- University U1, University U2, and University U3 each have city City G.
+- foundingYear: U1 1891, U2 1964, U3 1891.
+Question: An aerial photograph shows a river curving through dense red-roofed buildings. Which universities in the city shown in this photograph were founded in 1891?
+Condition: foundingYear = 1891
+Qualifying: University U1, University U3
+
+Example 5: equal to an exact day
+Evidence:
+- Image I5 is linked to Band H. It shows five musicians in green jackets posing in front of a brick wall covered in ivy.
+- Person P1, Person P2, and Person P3 each have former band Band H.
+- birthDate: P1 1972-06-18, P2 1970-07-07, P3 1973-02-25.
+Question: Five musicians in green jackets pose in front of a brick wall covered in ivy. Which former members of this band were born on 1970-07-07?
+Condition: birthDate = 1970-07-07
+Qualifying: Person P2
+
+Anti-examples
+1. Which films directed by the grey-haired man in a dark suit, who directed Film F1, were released after 2000?
+   Invalid: naming a candidate lets the solver skip the visual step.
+2. Which cities of the county whose map is labelled "County K" have a population above 100000?
+   Invalid: readable text in the image is the only visual cue.
+3. Which cities of the county shown on this map of the famous wine region have a population above 100000?
+   Invalid: the question relies on recognising what the image depicts, not on its visible appearance.
+4. Which two films directed by the grey-haired man in a dark suit were released after 2000?
+   Invalid: the question reveals how many candidates qualify.
+5. Which cities of the county shown on this map have a population above 175000?
+   Invalid: the value equals a candidate's value, and no candidate satisfies the condition.
+6. Which films directed by the grey-haired man in a dark suit were released after 1990?
+   Invalid: every candidate satisfies the condition, so nothing is filtered.
+
+Output
+Return exactly one JSON object and nothing else.
+
+On success:
+{
+  "status": "OK",
+  "question": "<question text>",
+  "attribute": "<attribute name exactly as in the input>",
+  "operator": "<" | ">" | "=",
+  "value": <number or year; for an exact-day date condition, "YYYY-MM-DD">,
+  "visual_claims": ["<one checkable visual statement per item>"]
+}
+
+Copy the attribute name exactly as it appears in the input. Do not invent names.
+
+On failure:
+{
+  "status": "INVALID_SUBGRAPH",
+  "reason": "<short reason, e.g. the relation cannot be phrased naturally; no attribute gives a natural condition>"
+}
