@@ -2,10 +2,79 @@
 
 ![MMKG-QA-Bench](assets/MMKG-QA-Bench.png)
 
+## 📦 Data files
+
+The large data files are stored in this repository with [Git LFS](https://git-lfs.com), in the [`large_files`](large_files) folder:
+
+| File | Contents | Used in |
+|---|---|---|
+| `Source Knowledge Graphs.zip` | The DB15K and FB15K-237 knowledge graphs, with the image manifests used to download the images | Step 1 |
+| `QA inference resources.zip` (stored as `.part-aa`, `.part-ab`, `.part-ac`) | Prebuilt databases, graphs, indexes and embeddings for the OpenSearch-SQL, QDR and FiF baselines | Step 4 |
+| `baselines results.zip` | Our baselines' answers to the benchmark questions | Step 5 |
+| `Generated QA Pairs.zip` | The benchmark questions (a copy of the ones already in `qa_generation_outputs/`) | Step 3 |
+
+### 1. Download the files
+
+Install Git LFS once, then clone the repository:
+
+```bash
+git lfs install
+git clone https://github.com/Antonis-Georgakopoulos/MMKG-QA-Bench.git
+cd MMKG-QA-Bench
+```
+
+If you cloned the repository before installing Git LFS, the files in `large_files/` are only small text pointers. Download the real files with:
+
+```bash
+git lfs pull
+```
+
+### 2. Rebuild the big zip
+
+`QA inference resources.zip` is larger than GitHub's 2 GB limit per file, so it is stored in three parts. Join them back into one zip:
+
+```bash
+cd large_files
+cat "QA inference resources.zip.part-"* > "QA inference resources.zip"
+unzip -tq "QA inference resources.zip"   # optional: checks that the rebuilt zip is complete
+cd ..
+```
+
+### 3. Unzip and put the files in place
+
+Run these commands from the repository root:
+
+```bash
+cd large_files
+unzip -q "Source Knowledge Graphs.zip"  -x "__MACOSX/*" "*.DS_Store"
+unzip -q "QA inference resources.zip" -x "__MACOSX/*" "*.DS_Store"
+unzip -q "baselines results.zip"      -x "__MACOSX/*" "*.DS_Store"
+cd ..
+
+# Knowledge graphs (Step 1)
+cp -Rn "large_files/Source Knowledge Graphs/." source_knowledge_graphs/
+
+# Baseline resources (Step 4)
+cp -Rn "large_files/QA inference resources/OpenSearch-SQL/." QA_baselines/OpenSearch-SQL/
+cp -Rn "large_files/QA inference resources/QDR/."            QA_baselines/QDR/
+cp -Rn "large_files/QA inference resources/FiF/."            QA_baselines/FiF/
+
+# Baseline answers (Step 5)
+mkdir -p results
+cp -Rn "large_files/baselines results/." results/
+
+# Remove the unzipped copies
+rm -rf "large_files/Source Knowledge Graphs" "large_files/QA inference resources" "large_files/baselines results"
+```
+
+`cp -n` does not overwrite files that are already in the repository, such as the baseline scripts. The images are not in the zips: download them with `download_images.py` (see [Step 1](#-step-1-download-the-knowledge-graphs-and-images)).
+
+The benchmark questions are already in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/`, so `Generated QA Pairs.zip` is only needed to restore them (see [Step 3](#-step-3-question-answer-pair-generation)).
+
 ## 🚀 Running the benchmark
 
-1. Download the QA pairs and the knowledge graphs from Zenodo (<LINK>) and place them as shown in
-   [Step 3](#-step-3-question-answer-pair-generation) (QA pairs) and [Step 1](#-step-1-download-the-knowledge-graphs-and-images) (knowledge graphs).
+1. Get the data files as described in [Data files](#-data-files). This puts the knowledge graphs in place as shown in
+   [Step 1](#-step-1-download-the-knowledge-graphs-and-images). The QA pairs are already in `qa_generation_outputs/` (see [Step 3](#-step-3-question-answer-pair-generation)).
 2. Download the images with `download_images.py` (Step 1).
 3. Run your system on the questions in `qa_generation_outputs/` and compare its answers against the `answer` field.
 
@@ -15,19 +84,21 @@ You can then run the QA baselines (Step 4) and the evaluation (Step 5). Steps 2 
 
 ### 📥 Step 1: Download the knowledge graphs and images
 
-To reproduce the experiments, first download the knowledge graphs from Zenodo and place them in the [`source_knowledge_graphs`](source_knowledge_graphs) folder, following this structure:
+The knowledge graphs are in `large_files/Source Knowledge Graphs.zip`. The commands in [Data files](#-data-files) copy them to the [`source_knowledge_graphs`](source_knowledge_graphs) folder, following this structure:
 
 ```
 source_knowledge_graphs
 ├── download_images.py
 ├── DB15K
 │   ├── images
+│   ├── manifest.tsv
 │   ├── DB15K_EntityTriples.txt
 │   ├── DB15K_ImageIndex.txt
 │   ├── DB15K_NumericalTriples.txt
 │   └── DB15K_SameAsLink.txt
 └── FB15K-237
     ├── images
+    ├── manifest.tsv
     ├── FB15K_EntityNames.txt
     ├── FB15K_EntityTriples.txt
     ├── FB15K_ImageIndex.txt
@@ -109,7 +180,7 @@ The results are written to `qa_generation_outputs/<graph>/generated_questions/<m
 | `*.invalid.jsonl` | Subgraphs the LLM rejected as unsuitable, with its reason. |
 | `*.errors.jsonl` | Requests that failed (API or parsing errors). |
 
-The benchmark questions (200 per graph and question type) are included in this repository and on Zenodo. If you download them from Zenodo, place them so the baselines and the evaluation can find them:
+The benchmark questions (200 per graph and question type) are included in this repository at the paths below. A copy is also in `large_files/Generated QA Pairs.zip` (see [Data files](#-data-files)). If you restore them from the zip, place them so the baselines and the evaluation can find them:
 
 ```
 qa_generation_outputs
@@ -196,7 +267,7 @@ LANGFUSE_BASE_URL=...
 
 ##### 2. Data
 
-Download the files from Zenodo (<LINK>) and place them like this:
+These files are in `large_files/QA inference resources.zip`. The commands in [Data files](#-data-files) place them like this:
 
 ```
 QA_baselines/OpenSearch-SQL/data
@@ -307,7 +378,7 @@ The code is in [`QA_baselines/QDR`](QA_baselines/QDR).
 
 ##### Data
 
-Download the files from Zenodo (<LINK>) and place them like this:
+These files are in `large_files/QA inference resources.zip`. The commands in [Data files](#-data-files) place them like this:
 
 ```
 QA_baselines/QDR
@@ -382,7 +453,7 @@ The code is in [`QA_baselines/FiF`](QA_baselines/FiF), and all commands below ar
 
 ##### Data
 
-Download the files from Zenodo (<LINK>) and place them like this:
+These files are in `large_files/QA inference resources.zip`. The commands in [Data files](#-data-files) place them like this:
 
 ```
 QA_baselines/FiF/data
@@ -393,7 +464,7 @@ QA_baselines/FiF/data
 
 The graphs and images are read from `source_knowledge_graphs/` (Step 1).
 
-The object crops (`data/<GRAPH>_fif/crops/`) are **not** part of the Zenodo download. You rebuild them from the
+The object crops (`data/<GRAPH>_fif/crops/`) are **not** part of `QA inference resources.zip`. You rebuild them from the
 saved detections in step 1 below, before starting the indexer server.
 
 ##### 0. Setup
@@ -418,7 +489,7 @@ The graph cache and run outputs go to `data/fif_mount/`.
 
 ##### 1. Rebuild the object crops (required, once per graph)
 
-FiF uses an object crop of each detected region of every entity image. The Zenodo download contains the detections
+FiF uses an object crop of each detected region of every entity image. `QA inference resources.zip` contains the detections
 (`data/<GRAPH>_fif/detections/detections.jsonl`) and the crop summaries, but not the crop images themselves
 (about 88,000 for DB15K and 309,000 for FB15K-237). Rebuild them with:
 
@@ -438,7 +509,7 @@ python scripts/kg/make_crops.py --dataset fb15k237
 
 ##### 2. Offline: rebuild all artifacts from scratch (optional, once per graph, `DS=db15k` or `fb15k237`)
 
-Apart from the crops (step 1 above), these files are included in the Zenodo download, so this step can be skipped.
+Apart from the crops (step 1 above), these files are included in `QA inference resources.zip`, so this step can be skipped.
 It is only needed to rebuild everything from the source graphs, and steps 3, 5 and 6 call an LLM API.
 
 | # | Command | What it does / output |
@@ -507,7 +578,7 @@ Copy each run's `results.jsonl` to `results/<DB15K|FB15K_237>/<set>/fif_rag/resu
 
 ### 📊 Step 5: Evaluation scores
 
-To get the main results, run these scripts from the repository root, in this order:
+To score our baselines' answers without re-running Step 4, first copy them from `baselines results.zip` to `results/` (see [Data files](#-data-files)). To get the main results, run these scripts from the repository root, in this order:
 
 ```bash
 python3 evaluation/point_questions_em.py

@@ -1,3 +1,19 @@
 .env
 .DS_Store
 __pycache__/
+
+# Agentic system traces: too large for GitHub (shared on Zenodo instead); evaluation needs only question.txt, answer.json and result.json
+results/**/agentic_system/**/trace.json
+results/**/agentic_system/**/trace.md
+results/**/agentic_system/**/transcript.jsonl
+results/**/agentic_system/**/model_calls.jsonl
+results/**/agentic_system/**/export.json
+
+results/
+
+# Rebuilt / unzipped data files (the repo stores the zip parts via Git LFS)
+large_files/QA inference resources.zip
+large_files/QA inference resources/
+large_files/baselines results/
+large_files/Generated QA Pairs/
+large_files/Source Knowledge Graphs/
