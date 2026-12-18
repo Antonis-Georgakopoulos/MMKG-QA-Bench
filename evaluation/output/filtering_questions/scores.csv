@@ -1,0 +1,17 @@
+dataset,approach,model,n_gold,n_predicted,correct,score
+DB15K,fif_rag,GPT-6 Luna,200,200,82,41.0
+DB15K,fif_rag,Mistral Small 3.2,200,200,14,7.0
+DB15K,query_driven_rag,GPT-6 Luna,200,109,67,33.5
+DB15K,query_driven_rag,Mistral Small 3.2,200,8,2,1.0
+DB15K,text-to-SQL_duckdb,GPT-6 Luna,200,196,167,83.5
+DB15K,text-to-SQL_duckdb,Mistral Small 3.2,200,96,6,3.0
+DB15K,agentic_system,GPT-6 Luna,200,200,13,6.5
+DB15K,agentic_system,Mistral Small 3.2,200,67,0,0.0
+FB15K_237,fif_rag,GPT-6 Luna,200,200,77,38.5
+FB15K_237,fif_rag,Mistral Small 3.2,200,200,10,5.0
+FB15K_237,query_driven_rag,GPT-6 Luna,200,103,51,25.5
+FB15K_237,query_driven_rag,Mistral Small 3.2,200,7,1,0.5
+FB15K_237,text-to-SQL_duckdb,GPT-6 Luna,200,192,106,53.0
+FB15K_237,text-to-SQL_duckdb,Mistral Small 3.2,200,140,5,2.5
+FB15K_237,agentic_system,GPT-6 Luna,200,200,9,4.5
+FB15K_237,agentic_system,Mistral Small 3.2,200,185,0,0.0

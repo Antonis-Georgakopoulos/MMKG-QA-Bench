@@ -1,0 +1,9 @@
+approach,model,datasets,n_questions,median_time_s,n_failed,failure_rate
+fif_rag,GPT-6 Luna,DB15K; FB15K_237,800,85.305,0,0.0
+fif_rag,Mistral Small 3.2,DB15K; FB15K_237,800,168.73,0,0.0
+query_driven_rag,GPT-6 Luna,DB15K; FB15K_237,800,15.6,338,42.25
+query_driven_rag,Mistral Small 3.2,DB15K; FB15K_237,800,53.85,670,83.75
+text-to-SQL_duckdb,GPT-6 Luna,DB15K; FB15K_237,800,74.6,25,3.125
+text-to-SQL_duckdb,Mistral Small 3.2,DB15K; FB15K_237,800,127.1,388,48.5
+agentic_system,GPT-6 Luna,DB15K; FB15K_237,800,22.822,0,0.0
+agentic_system,Mistral Small 3.2,DB15K; FB15K_237,800,315.831,318,39.75

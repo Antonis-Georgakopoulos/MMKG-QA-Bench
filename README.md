@@ -100,4 +100,33 @@ The results are written to `qa_generation_outputs/<graph>/generated_questions/<m
 | `*.invalid.jsonl` | Subgraphs the LLM rejected as unsuitable, with its reason. |
 | `*.errors.jsonl` | Requests that failed (API or parsing errors). |
 
+### Step 4: Evaluation scores
 
+To get the main results, run these scripts from the repository root, in this order:
+
+```bash
+python3 evaluation/point_questions_em.py
+python3 evaluation/filtering_questions_set_em.py
+python3 evaluation/visual_recall.py
+python3 evaluation/efficiency.py
+python3 evaluation/make_tables.py
+```
+
+What the scripts compute:
+
+- **Point questions:** exact match (EM) between the predicted and gold answer.
+- **Filtering questions:** set exact match (Set EM): the predicted set of entities must equal the gold set.
+- **Visual evidence retrieval:** Recall, the share of questions where the ground-truth image is among the images the system retrieved.
+- **Efficiency:** median inference time per question and failure rate.
+
+Unanswered questions count as wrong. Each score is a percentage over the 200 questions per graph and question type.
+
+Before comparing, gold and predicted answers go through the same normalisation:
+
+- **Dates** are converted to one format (`YYYY-MM-DD`), e.g. `January 15, 1970` and `1970-01-15` match.
+- **Numbers** are compared by value, e.g. `1970.0` and `1970` match, but no rounding is applied. For FB15K-237, Freebase dates stored as fractional years (e.g. `1948.75`) are turned into the year.
+- **Text** is lowercased, hyphens and underscores become spaces, and extra whitespace is removed. There is no fuzzy or partial matching.
+
+For filtering questions, a system may return several entities in one string (e.g. `"A, B and C"`). These are split into separate answers using the graph's entity names, so names that contain a comma or "and" (e.g. `Santa Monica, California`) stay whole.
+
+The last script collects all scores into [`evaluation/output/results_tables.md`](evaluation/output/results_tables.md) and [`evaluation/output/visual_recall_tables.md`](evaluation/output/visual_recall_tables.md).
