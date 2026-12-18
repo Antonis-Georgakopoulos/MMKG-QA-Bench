@@ -161,6 +161,135 @@ python3 QA_baselines/agentic/run_questions_vibe.py FB15K-237 filtering_questions
 
 Results go to `results/<graph>/<question type>/agentic_system/<model>/`, with one folder per question. Re-running a command skips questions that already succeeded. Keep the default time limit (1200 s) and turn limit (40) to match our runs. For a quick test, add `--limit 2 --out <scratch folder>`.
 
+#### OpenSearch-SQL baseline (DuckDB + Flock)
+
+An adaptation of [OpenSearch-SQL](https://github.com/OpenSearch-AI/OpenSearch-SQL) (Xie et al., 2025)
+to multimodal KG question answering. The knowledge graph is stored in DuckDB. The LLM writes SQL
+that uses the [Flock](https://github.com/dais-polymtl/flock) extension (`llm_filter`, `llm_first`)
+for the visual parts of a question. We keep OpenSearch-SQL's steps (schema, value/column
+extraction, column retrieval, candidate generation, alignment) with one candidate per question,
+no voting, and no LLM correction loop. The code is in [`QA_baselines/OpenSearch-SQL`](QA_baselines/OpenSearch-SQL),
+and all commands below are run from that folder.
+
+##### 1. Setup
+
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+Create a `.env` file in `QA_baselines/OpenSearch-SQL` (or put the keys in the `.env` at the repository root):
+
+```
+OPENAI_API_KEY=...           # for gpt-* models, used by the pipeline and by Flock
+MISTRAL_API_KEY=...          # for mistral-* models (Mistral's OpenAI-compatible API)
+LANGFUSE_PUBLIC_KEY=...      # optional: per-question tracing
+LANGFUSE_SECRET_KEY=...
+LANGFUSE_BASE_URL=...
+```
+
+##### 2. Data
+
+Download the files from Zenodo (<LINK>) and place them like this:
+
+```
+QA_baselines/OpenSearch-SQL/data
+├── duckdb_db15k
+│   ├── db15k_raw.duckdb
+│   ├── db_schema.json
+│   ├── data_preprocess
+│   │   └── tables.json
+│   └── emb
+│       ├── db15k_raw.pkl.gz
+│       └── db15k_raw_value.pkl.gz
+└── duckdb_fb15k
+    ├── fb15k_raw.duckdb
+    ├── db_schema.json
+    ├── data_preprocess
+    │   └── tables.json
+    └── emb
+        ├── fb15k_raw.pkl.gz
+        └── fb15k_raw_value.pkl.gz
+```
+
+##### 3. Preprocessing (once per dataset)
+
+Shorthand used below:
+
+```bash
+cd QA_baselines/OpenSearch-SQL
+RUN="uv run --no-project -p 3.12 --with-requirements preprocessing/requirements.txt"
+DS=db15k   # or fb15k
+```
+
+```bash
+# a. An LLM description for every column -> preprocessing/output/$DS/column_descriptions.json
+$RUN preprocessing/column_descriptions_generation.py --dataset $DS
+
+# b. Database schema + LLM table descriptions -> data/duckdb_$DS/db_schema.json
+$RUN preprocessing/database_schema_generation.py --dataset $DS
+
+# c. BGE value embeddings + tables.json -> data/duckdb_$DS/emb/, data/duckdb_$DS/data_preprocess/
+$RUN preprocessing/column_retrieval_preprocessing.py --dataset $DS
+```
+
+The scripts default to `--model gpt-6.1-sol`.
+
+##### 4. Few-shot examples
+
+OpenSearch-SQL uses Query–CoT–SQL few-shot examples. We built them from 5 example questions per
+question type and dataset (`questions/<ds>/example_{point,filtering}_questions.jsonl`). These
+questions are not part of the evaluation set.
+
+**4a. Manually-written Flock SQL.** For each example question we manually constructed a working Flock query
+(`examples/<ds>/flock_sql_single/<question_id>.sql`). Each query follows the same pattern:
+plain SQL first narrows the candidate entities and images, then `llm_filter` keeps the images
+that match the visual description, and `llm_first` picks the best one. The final SELECT
+returns only the answer value. Each query was checked against the golden answer:
+
+```bash
+uv run --no-project -p 3.12 --with duckdb --with python-dotenv \
+    examples/db15k/flock_sql_single/run_query.py examples/db15k/flock_sql_single/point_questions_00240.sql
+```
+
+**4b. Few-shot files.** OpenSearch-SQL's own `fewshot_parse` prompt turns each question + SQL
+into a reasoning trace plus columns and values:
+
+```bash
+# point questions
+$RUN preprocessing/fewshot_generation.py --dataset $DS \
+    --questions questions/$DS/example_point_questions.jsonl \
+    --sql-dir examples/$DS/flock_sql_single \
+    --out preprocessing/output/$DS/fewshot_examples_single.json
+
+# filtering questions
+$RUN preprocessing/fewshot_generation.py --dataset $DS \
+    --questions questions/$DS/example_filtering_questions.jsonl \
+    --sql-dir examples/$DS/flock_sql_single \
+    --out preprocessing/output/$DS/fewshot_examples_filtering_single.json
+```
+
+##### 5. Inference
+
+Inference runs on the benchmark questions in `qa_generation_outputs/<graph>/generated_questions/gpt-6.1-sol/`
+at the repository root (`DB15K` for `db15k`, `FB15K-237` for `fb15k`). Both scripts below read them from
+there by default; the path is set in `preprocessing/dataset_paths.py` (`test_questions`) and in `preprocessing/run_all.sh`.
+
+The whole question set (skips questions that already have a result and retries failures up to 3 times):
+
+```bash
+preprocessing/run_all.sh <db15k|fb15k> <point|filtering> [model] [flock_model]
+# e.g.
+preprocessing/run_all.sh fb15k point gpt-6-luna gpt-6-luna \
+    >> preprocessing/output/fb15k/run_all_point_gpt_6_luna_single.log 2>&1
+```
+
+`--model` drives the pipeline's LLM steps; `--flock-model` is the vision model behind Flock's
+image calls inside the generated SQL. The provider follows from the model name (`src/llm/providers.py`):
+`gpt-*` models go to OpenAI, `mistral-*` models to Mistral (`mistral-small-3.2` is sent as `mistral-small-2506`).
+
+Results: `results/<graph>/<kind>_questions/text-to-SQL_duckdb/<kind>_questions_results_<model>_single.jsonl`
+at the repository root (graph folder `DB15K` or `FB15K_237`), where the evaluation scripts read them. One row per
+question, with the SQL, the answer and any error. Per-question logs are in `preprocessing/output/<ds>/run_logs/`.
+SQL time limits are 900 s for DB15K and 3600 s for FB15K, set in `preprocessing/dataset_paths.py`.
+
 ### Step 5: Evaluation scores
 
 To get the main results, run these scripts from the repository root, in this order:

@@ -1,0 +1,9 @@
+duckdb>=2.0.0
+openai
+python-dotenv
+pandas
+chardet
+requests
+func_timeout
+sentence-transformers
+langfuse
